@@ -72,7 +72,6 @@ const content = `# CrushSVG — Full Site & Platform Reference
 | SVG Optimizer | ${BASE_URL}/svg-optimizer | SVG minifier and vector code cleaner |
 | Favicon Generator | ${BASE_URL}/favicon-generator | Multi-resolution Favicon ICO & WebP pack generator |
 | Developer API documentation | ${BASE_URL}/api-docs | API reference and integration guide |
-| Blog | ${BASE_URL}/blog | Technical articles and design workflows |
 | SVG Guides | ${BASE_URL}/svg-guides | In-depth tutorials on working with vector graphics |
 | About | ${BASE_URL}/about | About CrushSVG and parent engineering company The Nevon |
 | Meet the Team | ${BASE_URL}/team | Product and engineering leadership |

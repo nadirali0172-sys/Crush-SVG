@@ -31,6 +31,8 @@ const excludedRoutes = new Set([
   "cancel",
   "thank-you",
   "offline",
+  // Temporarily keep the public blog out of the static sitemap route list.
+  "blog",
   // Administrative & API
   "admin",
   "api",

@@ -86,7 +86,6 @@ export function Footer({ logoUrl }: { logoUrl?: string }) {
           {/* Column 2: Resources */}
           <div className="flex w-full min-w-0 flex-col items-center gap-[10px] md:items-start md:gap-[14px]">
             <h4 className="font-heading font-bold text-[14px] leading-[100%] text-[#202427] mb-[4px]">{t("resources")}</h4>
-            <Link href="/blog" onClick={(e) => handlePageClick(e, '/blog')} className="font-body font-normal text-[14px] md:text-[12px] leading-[100%] text-[#374151] hover:text-brand-primary transition-colors">Blog</Link>
             <Link href="/svg-guides" onClick={(e) => handlePageClick(e, '/svg-guides')} className="font-body font-normal text-[14px] md:text-[12px] leading-[100%] text-[#374151] hover:text-brand-primary transition-colors">{t("svgGuides")}</Link>
             <Link href="/help" onClick={(e) => handlePageClick(e, '/help')} className="font-body font-normal text-[14px] md:text-[12px] leading-[100%] text-[#374151] hover:text-brand-primary transition-colors">{t("helpFaq")}</Link>
             <Link href="/support" onClick={(e) => handlePageClick(e, '/support')} className="font-body font-normal text-[14px] md:text-[12px] leading-[100%] text-[#374151] hover:text-brand-primary transition-colors">{t("supportHub")}</Link>
@@ -259,8 +258,6 @@ export function Footer({ logoUrl }: { logoUrl?: string }) {
           <Link href="/privacy-policy" onClick={(e) => handlePageClick(e, '/privacy-policy')} className="hover:text-brand-primary transition-colors">{t("privacy")}</Link>
           <span className="mx-[8px]">•</span>
           <Link href="/cookies" onClick={(e) => handlePageClick(e, '/cookies')} className="hover:text-brand-primary transition-colors">{t("cookies")}</Link>
-          <span className="mx-[8px]">•</span>
-          <Link href="/blog" onClick={(e) => handlePageClick(e, '/blog')} className="hover:text-brand-primary transition-colors">{t("blog")}</Link>
           <span className="mx-[8px]">•</span>
           <Link href="/support" onClick={(e) => handlePageClick(e, '/support')} className="hover:text-brand-primary transition-colors">{t("support")}</Link>
         </div>

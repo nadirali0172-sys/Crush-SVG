@@ -470,19 +470,7 @@ export function Header({ logoUrl }: { logoUrl?: string }) {
               {tNav("useCases")}
             </Link>
 
-            {/* 4. Blog */}
-            <Link
-              href="/blog"
-              className={`shrink-0 px-[10px] min-[1024px]:px-[6px] min-[1280px]:px-[10px] py-[7px] rounded-[8px] font-body font-semibold text-[14px] min-[1024px]:text-[13px] min-[1280px]:text-[14px] leading-[18.67px] tracking-[0.01em] transition-all select-none whitespace-nowrap text-center ${
-                pathname.startsWith("/blog")
-                  ? "bg-white text-brand-primary font-bold shadow-[0_1px_4px_rgba(32,36,39,0.06)]"
-                  : "text-text-body hover:text-brand-primary hover:bg-white/50"
-              }`}
-            >
-              {tNav("blog")}
-            </Link>
-
-            {/* 5. Guides */}
+            {/* 4. Guides */}
             <Link
               href="/svg-guides"
               className={`shrink-0 px-[10px] min-[1024px]:px-[6px] min-[1280px]:px-[10px] py-[7px] rounded-[8px] font-body font-semibold text-[14px] min-[1024px]:text-[13px] min-[1280px]:text-[14px] leading-[18.67px] tracking-[0.01em] transition-all select-none whitespace-nowrap text-center ${
@@ -819,7 +807,7 @@ export function Header({ logoUrl }: { logoUrl?: string }) {
           {/* Resources Category */}
           <div className="flex flex-col gap-1 pt-2 border-t border-[#F2EDE8]">
             <span className="font-heading font-semibold text-[11px] uppercase tracking-wider text-text-muted px-2 py-1">
-              {tNav("guides")} & {tNav("blog")}
+              {tNav("guides")}
             </span>
             <Link
               href="/use-case"
@@ -827,13 +815,6 @@ export function Header({ logoUrl }: { logoUrl?: string }) {
               className="font-body font-medium text-[15px] text-text-dark px-3 py-2 rounded-[8px] hover:bg-[#FAF6F3] hover:text-brand-primary transition-colors"
             >
               {tNav("useCases")}
-            </Link>
-            <Link
-              href="/blog"
-              onClick={() => setMobileMenuOpen(false)}
-              className="font-body font-medium text-[15px] text-text-dark px-3 py-2 rounded-[8px] hover:bg-[#FAF6F3] hover:text-brand-primary transition-colors"
-            >
-              {tNav("blog")}
             </Link>
             <Link
               href="/svg-guides"

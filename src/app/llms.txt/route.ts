@@ -32,7 +32,6 @@ CrushSVG was built to solve the frustration of broken vector conversions and ras
 - [SVG Optimizer](${BASE_URL}/svg-optimizer): SVG minifier and compressor tool
 - [Favicon Generator](${BASE_URL}/favicon-generator): Multi-resolution Favicon ICO & WebP pack generator
 - [Developer API documentation](${BASE_URL}/api-docs): API reference and integration guide
-- [Blog](${BASE_URL}/blog): Designer and developer articles on vector graphics and web design
 - [Use Cases](${BASE_URL}/use-case): Browse SVG conversion use cases for React, email, Canva, Cricut, Shopify and more
 - [SVG Guides](${BASE_URL}/svg-guides): Tutorials and guides on working with SVG files
 - [About](${BASE_URL}/about): About CrushSVG and its mission
