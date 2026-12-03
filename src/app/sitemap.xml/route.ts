@@ -1,7 +1,6 @@
 import { SITE_URL } from "@/lib/seo";
 import { useCases } from "@/lib/data/use-cases";
 import { getLocalizedHref, routing, type Locale } from "@/i18n/routing";
-import { Blog, connectToDatabase } from "@/lib/database/db";
 import { SITEMAP_GENERATED_AT, SITEMAP_STATIC_ROUTES } from "../sitemap-routes.generated";
 import { serializeSitemap } from "@/lib/seo/sitemap-xml";
 import type { MetadataRoute } from "next";
@@ -27,7 +26,6 @@ const ROUTE_CONFIG: Record<string, RouteConfig> = {
   "/use-case": { priority: 0.8, changeFrequency: "monthly" },
   "/compare/crushsvg-vs-vectorizer-ai": { priority: 0.8, changeFrequency: "monthly" },
   "/compare/crushsvg-vs-adobe-illustrator-image-trace": { priority: 0.8, changeFrequency: "monthly" },
-  "/blog": { priority: 0.7, changeFrequency: "daily" },
   "/svg-guides": { priority: 0.7, changeFrequency: "weekly" },
   "/about": { priority: 0.5, changeFrequency: "monthly" },
   "/contact-us": { priority: 0.5, changeFrequency: "monthly" },
@@ -41,6 +39,8 @@ const ROUTE_CONFIG: Record<string, RouteConfig> = {
 };
 
 const EXCLUDED_PATTERNS = [
+  // Temporarily exclude the blog index and every post URL from the sitemap.
+  /^\/(?:[a-z]{2}\/)?blog(?:$|\/)/i,
   /^\/(login|signin|signup|register)($|\/)/i,
   /^\/(forgot-password|reset-password|verify-email|email-verification|verify)($|\/)/i,
   /^\/(dashboard|account|profile|settings)($|\/)/i,
@@ -83,26 +83,6 @@ async function getSitemapEntries(): Promise<MetadataRoute.Sitemap> {
   for (const route of SITEMAP_STATIC_ROUTES) {
     if (isExcludedPath(route)) continue;
     entries.push(...localizedEntries(route, SITEMAP_GENERATED_AT));
-  }
-
-  try {
-    await connectToDatabase();
-    const posts = await Blog.find({ published: true })
-      .select("slug updatedAt createdAt")
-      .lean();
-
-    for (const post of posts) {
-      entries.push(
-        ...localizedEntries(
-          `/blog/${encodeURIComponent(post.slug)}`,
-          post.updatedAt || post.createdAt || SITEMAP_GENERATED_AT,
-          0.7,
-          "weekly",
-        ),
-      );
-    }
-  } catch {
-    // Graceful fallback if database connection is unavailable
   }
 
   for (const useCase of useCases) {
