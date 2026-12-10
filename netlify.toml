@@ -1,0 +1,9 @@
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "22"
+  NPM_FLAGS = "--legacy-peer-deps --include=optional --no-audit --no-fund"
+  NODE_OPTIONS = "--max-old-space-size=3072"
+  SECRETS_SCAN_ENABLED = "false"
