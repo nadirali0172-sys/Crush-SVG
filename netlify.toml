@@ -7,3 +7,6 @@
   NPM_FLAGS = "--legacy-peer-deps --include=optional --no-audit --no-fund"
   NODE_OPTIONS = "--max-old-space-size=3072"
   SECRETS_SCAN_ENABLED = "false"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
