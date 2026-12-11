@@ -9,7 +9,7 @@
  * - React Native (react-native-svg)
  */
 
-export type TargetFramework = "react-tsx" | "react-jsx" | "vue" | "svelte" | "tailwind" | "react-native";
+export type TargetFramework = "react-tsx" | "react-jsx" | "preact-tsx" | "preact-jsx" | "vue" | "svelte" | "tailwind" | "react-native";
 
 export interface SvgToCodeOptions {
   componentName?: string;
@@ -19,6 +19,8 @@ export interface SvgToCodeOptions {
   memo?: boolean;
   nativeSvg?: boolean;
   exportType?: "named" | "default";
+  expandProps?: boolean;
+  removeDimensions?: boolean;
 }
 
 const SVG_ATTR_MAP: Record<string, string> = {
@@ -220,7 +222,7 @@ export function sanitizeComponentName(name: string): string {
 /**
  * Main SVG-to-Code generator
  */
-export function generateSvgCode(
+function generateSvgCodeBase(
   rawSvg: string,
   framework: TargetFramework,
   options: SvgToCodeOptions = {}
@@ -254,6 +256,7 @@ export const ${compName} = forwardRef<SVGSVGElement, ${compName}Props>(
       ref={ref}
       width={size}
       height={size}
+      color={color}
       viewBox="${viewBox}"
 ${jsxRootPaints}
       xmlns="http://www.w3.org/2000/svg"
@@ -287,6 +290,7 @@ export const ${compName}: React.FC<${compName}Props> = ({
   <svg
     width={size}
     height={size}
+    color={color}
     viewBox="${viewBox}"
 ${jsxRootPaints}
     xmlns="http://www.w3.org/2000/svg"
@@ -312,6 +316,7 @@ export const ${compName} = forwardRef(
       ref={ref}
       width={size}
       height={size}
+      color={color}
       viewBox="${viewBox}"
 ${jsxRootPaints}
       xmlns="http://www.w3.org/2000/svg"
@@ -341,6 +346,7 @@ export function ${compName}({
     <svg
       width={size}
       height={size}
+      color={color}
       viewBox="${viewBox}"
 ${jsxRootPaints}
       xmlns="http://www.w3.org/2000/svg"
@@ -493,4 +499,58 @@ export default ${compName};
     default:
       return rawSvg;
   }
+}
+
+/** Apply format-independent output options after a target template is generated. */
+export function generateSvgCode(
+  rawSvg: string,
+  framework: TargetFramework,
+  options: SvgToCodeOptions = {}
+): string {
+  const isPreact = framework === "preact-tsx" || framework === "preact-jsx";
+  const baseFramework: TargetFramework = framework === "preact-tsx"
+    ? "react-tsx"
+    : framework === "preact-jsx"
+      ? "react-jsx"
+      : framework;
+  let code = generateSvgCodeBase(rawSvg, baseFramework, options);
+
+  if (isPreact) {
+    code = code
+      .replace('import React, { forwardRef } from "react";', framework === "preact-tsx" ? 'import { h } from "preact";\nimport { forwardRef } from "preact/compat";\nimport type { JSX } from "preact";' : 'import { h } from "preact";\nimport { forwardRef } from "preact/compat";')
+      .replace('import React from "react";', framework === "preact-tsx" ? 'import { h } from "preact";\nimport type { JSX } from "preact";' : 'import { h } from "preact";')
+      .replaceAll("React.SVGProps<SVGSVGElement>", "JSX.SVGAttributes<SVGSVGElement>")
+      .replaceAll(`React.FC<${sanitizeComponentName(options.componentName || "CustomIcon")}Props>`, `JSX.FunctionComponent<${sanitizeComponentName(options.componentName || "CustomIcon")}Props>`);
+  }
+
+  if (options.expandProps === false) {
+    code = code
+      .replace(/^\s*\.\.\.props,?\r?\n/gm, "")
+      .replace(/, \.\.\.props(?=[, }])/g, "")
+      .replace(/^\s*\{\.\.\.props\}\r?\n/gm, "")
+      .replace(/^\s*v-bind="\$attrs"\r?\n/gm, "")
+      .replace(/^\s*\{\.\.\.\$\$restProps\}\r?\n/gm, "");
+  } else if (options.expandProps === true && framework === "react-native") {
+    const compName = sanitizeComponentName(options.componentName || "CustomIcon");
+    code = code
+      .replace(`export interface ${compName}Props {`, `export interface ${compName}Props extends React.ComponentProps<typeof Svg> {`)
+      .replace(/(  color = "currentColor",\r?\n)(\}\) => \()/, "$1  ...props,\n$2")
+      .replace(/<Svg (width=\{size\} height=\{size\}[^>]*)(>)/, "<Svg $1 {...props}$2");
+  }
+
+  if (options.removeDimensions) {
+    code = code
+      .replace(/^\s*size\?: number(?: \| string)?;\r?\n/gm, "")
+      .replace(/^\s*size = [^,]+,\r?\n/gm, "")
+      .replace(/size = [^,\n]+, /g, "")
+      .replace(/^\s*export let size = [^;]+;\r?\n/gm, "")
+      .replace(/^\s*size:\s*[^,]+,\r?\n/gm, "")
+      .replace(/^\s*:width="size"\r?\n/gm, "")
+      .replace(/^\s*:height="size"\r?\n/gm, "")
+      .replace(/^\s*width=\{size\}\r?\n/gm, "")
+      .replace(/^\s*height=\{size\}\r?\n/gm, "")
+      .replace(/<Svg width=\{size\} height=\{size\}/g, "<Svg");
+  }
+
+  return code;
 }

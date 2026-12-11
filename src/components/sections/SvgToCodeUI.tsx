@@ -13,8 +13,7 @@ import { Button } from "@/components/ui/Button";
 import {
 
   generateSvgCode,
-
-  parseSvgRoot,
+  sanitizeComponentName,
 
   type TargetFramework,
 
@@ -22,11 +21,10 @@ import {
 
 } from "@/lib/svg/svg-to-code";
 
-import { isValidSvgContent, svgToDataUrl } from "@/lib/client/converter";
-
-import { canvasToPngBuffer, loadSvgImage } from "@/lib/svg/favicon-generator";
+import { isValidSvgContent } from "@/lib/client/converter";
 
 import { parseSvgDimensions } from "@/lib/svg/svg-dims";
+import { optimizeSvg } from "@/lib/svg/svg-optimizer";
 
 import { showToast } from "@/lib/client/toast-bridge";
 
@@ -49,104 +47,10 @@ import { SVG_EDITOR_PLACEHOLDER } from "@/lib/svg/editor-placeholder";
 
 
 
-const SAMPLE_SVGS: Record<string, { label: string; name: string; svg: string }> = {
-
-  rocket: {
-
-    label: "Rocket Icon",
-
-    name: "RocketIcon",
-
-    svg: `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#D94A1E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-
-  <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/>
-
-  <path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-2.05 11a22.77 22.77 0 0 1-3.95 2z"/>
-
-  <path d="M9 12H4s.55-3.03 2-4.5c1.62-1.63 5-2 5-2"/>
-
-  <path d="M12 15v5s3.03-.55 4.5-2c1.63-1.62 2-5 2-5"/>
-
-</svg>`,
-
-  },
-
-  shield: {
-
-    label: "Shield Check",
-
-    name: "ShieldCheckIcon",
-
-    svg: `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#D94A1E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-
-  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-
-  <path d="m9 12 2 2 4-4"/>
-
-</svg>`,
-
-  },
-
-  star: {
-
-    label: "Star Badge",
-
-    name: "StarBadgeIcon",
-
-    svg: `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#D94A1E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-
-  <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
-
-</svg>`,
-
-  },
-
-  lightning: {
-
-    label: "Lightning",
-
-    name: "LightningIcon",
-
-    svg: `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#D94A1E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-
-  <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
-
-</svg>`,
-
-  },
-
-  heart: {
-
-    label: "Heart Icon",
-
-    name: "HeartIcon",
-
-    svg: `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#D94A1E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-
-  <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>
-
-</svg>`,
-
-  },
-
-};
-
-
-
-const FRAMEWORK_TABS: { id: TargetFramework; label: string; ext: string }[] = [
-
-  { id: "react-tsx", label: "React (TSX)", ext: "tsx" },
-
-  { id: "react-jsx", label: "React (JSX)", ext: "jsx" },
-
-  { id: "vue", label: "Vue 3", ext: "vue" },
-
-  { id: "svelte", label: "Svelte", ext: "svelte" },
-
-  { id: "tailwind", label: "Tailwind HTML", ext: "html" },
-
+const FRAMEWORK_OPTIONS: { id: TargetFramework; label: string; ext: string }[] = [
+  { id: "react-tsx", label: "React Web", ext: "tsx" },
   { id: "react-native", label: "React Native", ext: "tsx" },
-
+  { id: "preact-tsx", label: "Preact", ext: "tsx" },
 ];
 
 
@@ -162,26 +66,26 @@ export function SvgToCodeUI() {
 
   const tUsage = useTranslations("usage");
 
-  const tA11y = useTranslations("accessibility");
-
-
-
   const [svgInput, setSvgInput] = useState<string>("");
 
   const [componentName, setComponentName] = useState<string>("");
 
   const [activeTab, setActiveTab] = useState<TargetFramework>("react-tsx");
 
-  const [currentColor, setCurrentColor] = useState<boolean>(true);
+  const [currentColor, setCurrentColor] = useState<boolean>(false);
 
   const [forwardRef, setForwardRef] = useState<boolean>(false);
+  const [expandProps, setExpandProps] = useState<boolean>(false);
+  const [removeDimensions, setRemoveDimensions] = useState<boolean>(false);
+  const [runOptimization, setRunOptimization] = useState<boolean>(true);
+  const [previewWidth, setPreviewWidth] = useState<number>(480);
+  const [previewScale, setPreviewScale] = useState<number>(2);
+  const [transparentPreview, setTransparentPreview] = useState<boolean>(false);
 
   const [dragOver, setDragOver] = useState<boolean>(false);
 
   const [copiedCode, setCopiedCode] = useState<boolean>(false);
 
-  const [copiedDataUri, setCopiedDataUri] = useState<boolean>(false);
-  const [previewTab, setPreviewTab] = useState<"visual" | "code">("code");
 
   const [usage, setUsage] = useState<UsageInfo | null>(null);
 
@@ -269,6 +173,11 @@ export function SvgToCodeUI() {
 
   }, [isValid, svgInput]);
 
+  const svgForGeneration = useMemo(() => {
+    if (!cleanSvgMarkup || !runOptimization) return cleanSvgMarkup;
+    return optimizeSvg(cleanSvgMarkup, { precision: 3 }).optimizedSvg;
+  }, [cleanSvgMarkup, runOptimization]);
+
 
 
   const options: SvgToCodeOptions = useMemo(
@@ -281,9 +190,13 @@ export function SvgToCodeUI() {
 
       forwardRef,
 
+      expandProps,
+
+      removeDimensions,
+
     }),
 
-    [componentName, currentColor, forwardRef]
+    [componentName, currentColor, forwardRef, expandProps, removeDimensions]
 
   );
 
@@ -297,7 +210,7 @@ export function SvgToCodeUI() {
 
     try {
 
-      return generateSvgCode(svgInput, activeTab, options);
+      return generateSvgCode(svgForGeneration, activeTab, options);
 
     } catch {
 
@@ -305,7 +218,7 @@ export function SvgToCodeUI() {
 
     }
 
-  }, [svgInput, activeTab, options, isValid]);
+  }, [svgInput, svgForGeneration, activeTab, options, isValid]);
 
 
 
@@ -358,120 +271,6 @@ export function SvgToCodeUI() {
     setDragOver(false);
 
     void handleFile(e.dataTransfer.files?.[0]);
-
-  }
-
-
-
-  /**
-
-   * Copies the previewed SVG to the system clipboard as a real image.
-
-   *
-
-   * Clipboard writes only accept raster image types in practice — `image/svg+xml`
-
-   * is unsupported by Chrome, Safari and Firefox — so the SVG is rasterised to
-
-   * PNG on an offscreen canvas first. This writes the displayed artwork, not the
-
-   * generated component code and not the SVG data URI as text.
-
-   */
-
-  async function handleCopyImage() {
-
-    if (!cleanSvgMarkup) return;
-
-    try {
-
-      if (typeof ClipboardItem === "undefined" || !ClipboardItem.supports?.("image/png")) {
-
-        throw new Error("image/png clipboard writes are not supported");
-
-      }
-
-
-
-      await navigator.clipboard.write([
-
-        new ClipboardItem({
-
-          // Safari only honours the write when the Blob is produced inside this
-
-          // promise, which keeps the user-activation token alive across the
-
-          // async rasterisation. Chromium/Firefox accept the same form.
-
-          "image/png": (async () => {
-
-            const img = await loadSvgImage(cleanSvgMarkup);
-
-            const canvas = document.createElement("canvas");
-
-            // Source dimensions keep the original aspect ratio; the 24 fallback
-
-            // mirrors the one already used by the preview badge.
-
-            canvas.width = dims.width || 24;
-
-            canvas.height = dims.height || 24;
-
-            const ctx = canvas.getContext("2d");
-
-            if (!ctx) throw new Error("Canvas 2D context is unavailable");
-
-            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-
-            const { blob } = await canvasToPngBuffer(canvas);
-
-            return blob;
-
-          })(),
-
-        }),
-
-      ]);
-
-
-
-      setCopiedCode(true);
-
-      setTimeout(() => setCopiedCode(false), 2000);
-
-      showToast("success", tDownload("copied"));
-
-    } catch {
-
-      showToast("error", t("copyFailed"));
-
-    }
-
-  }
-
-
-
-  async function handleCopyDataUri() {
-
-    if (!svgInput) return;
-
-    try {
-
-      const dataUri = svgToDataUrl(svgInput);
-
-      await navigator.clipboard.writeText(dataUri);
-
-      setCopiedDataUri(true);
-
-      showToast("success", "Data URI copied!");
-
-      setTimeout(() => setCopiedDataUri(false), 2000);
-
-    } catch {
-
-      showToast("error", t("copyFailed"));
-
-    }
 
   }
 
@@ -575,11 +374,13 @@ export function SvgToCodeUI() {
 
 
 
-    const currentTabObj = FRAMEWORK_TABS.find((tab) => tab.id === activeTab);
+    const currentTabObj = activeTab.endsWith("-jsx")
+      ? { ext: "jsx" }
+      : FRAMEWORK_OPTIONS.find((tab) => tab.id === activeTab);
 
     const ext = currentTabObj?.ext || "tsx";
 
-    const filename = `${componentName || "Icon"}.${ext}`;
+    const filename = `${sanitizeComponentName(componentName || "CustomIcon")}.${ext}`;
 
 
 
@@ -644,608 +445,309 @@ export function SvgToCodeUI() {
 
 
   return (
-
     <>
-
       <section
-
         id="converter"
-
-      className="w-full min-w-0 max-w-full md:max-w-[720px] lg:max-w-[1280px] mx-auto mt-[24px] md:mt-[48px] mb-[60px] md:mb-[100px] scroll-mt-[70px] md:scroll-mt-[96px]"
-
-    >
-
-      {/* Outer Dashed Border Box */}
-
-      <div className="w-full min-w-0 max-w-full h-auto border-none md:border md:border-dashed md:border-[#8F8F8F] rounded-none md:rounded-[32px] p-0 md:p-[12px] transition-all duration-300 lg:min-h-[500px]">
-
-        {/* Inner Dashed Border Box */}
-
-        <div className="w-full min-w-0 max-w-full h-auto bg-transparent md:bg-[#FFFFFF] border-none md:border md:border-dashed md:border-[#8F8F8F] rounded-none md:rounded-[24px] flex flex-col justify-center px-0 md:px-[40px] py-[20px] transition-all duration-300 lg:min-h-[476px]">
-
-          
-
-          {/* Top row with symmetrical 537px columns */}
-
-          <div className="flex min-w-0 flex-col lg:flex-row lg:items-start justify-center w-full gap-[24px] md:gap-[30px]">
-
-            
-
-            {/* Left Column (SVG Code & Drag Drop) - 537px Width */}
-
-            <div className="w-full min-w-0 lg:w-[537px] flex flex-col">
-
-              <div className="flex items-center justify-between mb-[12px] h-[36px]">
-
-                <h2 className="font-heading font-semibold text-[16px] text-[#475569]">
-
-                  {tUpload("svgCodeTab")}
-
-                </h2>
-
-                <div className="flex items-center gap-[10px]">
-
-                  {svgInput && svgInput.trim().length > 0 && (
-                  <button
-
-                    type="button"
-
-                    onClick={handleClearSvg}
-
-                    aria-label="Clear SVG editor"
-
-                    className="group relative rounded-[6px] px-[12px] py-[4px] font-body font-medium text-[12px] overflow-hidden transition-opacity duration-300 opacity-100 cursor-pointer"
-
-                  >
-
-                    <div
-
-                      className="absolute inset-0 z-0 pointer-events-none"
-
-                      style={{
-
-                        border: "1px solid transparent",
-
-                        background:
-
-                          "linear-gradient(#FFFFFF, #FFFFFF) padding-box, linear-gradient(to right, #D94A1E, #FF9A3D) border-box",
-
-                        borderRadius: "inherit",
-
-                      }}
-
-                    />
-
-                    <div className="absolute inset-0 z-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 ease-in-out pointer-events-none bg-gradient-to-r from-[#D94A1E] to-[#FF9A3D]" />
-
-                    <span className="relative z-10 text-[#D94A1E] group-hover:text-white transition-colors duration-300 ease-in-out">
-
-                      {tUpload("clear")}
-
+        className="mx-auto mb-16 mt-8 w-full min-w-0 max-w-[1280px] scroll-mt-24 px-4 md:px-6 lg:mb-24"
+      >
+        <div className="rounded-[32px] border border-dashed border-[#D8C9C1] bg-[#FFFCFA] p-2 sm:p-3">
+          <div className="rounded-[24px] border border-dashed border-[#D8C9C1] bg-white p-4 sm:p-6 lg:p-10">
+            <div className="grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-2 lg:gap-6">
+              <div className="min-w-0">
+                <div className="mb-2 flex min-h-8 items-center justify-between gap-3">
+                  <label htmlFor="react-svg-textarea" className="font-heading text-sm font-semibold text-[#334155]">SVG Code</label>
+                  <div className="flex items-center gap-3">
+                    <span suppressHydrationWarning className="text-right text-xs text-[#64748B]">
+                      {status === "loading"
+                        ? "\u00A0"
+                        : quotaDisplay.kind === "unlimited"
+                          ? tUsage("unlimitedConversions")
+                          : quotaDisplay.kind === "counted"
+                            ? tUsage("conversionsUsed", { used: quotaDisplay.used, total: quotaDisplay.total })
+                            : "\u00A0"}
                     </span>
-
-                  </button>
-                  )}
-
-                  <span suppressHydrationWarning className="font-body font-normal text-[12px] md:text-[14px] text-[#475569]">
-
-                    {status === "loading"
-
-                      ? "\u00A0"
-
-                      : quotaDisplay.kind === "unlimited"
-
-                      ? tUsage("unlimitedConversions")
-
-                      : quotaDisplay.kind === "counted"
-
-                      ? tUsage("conversionsUsed", { used: quotaDisplay.used, total: quotaDisplay.total })
-
-                      : "\u00A0"}
-
-                  </span>
-
-                </div>
-
-              </div>
-
-
-
-              {/* SVG Code Textarea Box */}
-
-              <div className="relative w-full min-w-0 h-[200px] md:h-[302px] rounded-[16px] border border-[#8F8F8F] bg-[#FFFFFF] overflow-hidden focus-within:border-brand-primary transition-colors">
-
-                <textarea
-
-                  id="react-svg-textarea"
-
-                  value={svgInput}
-
-                  onChange={(e) => setSvgInput(e.target.value)}
-
-                  placeholder={SVG_EDITOR_PLACEHOLDER}
-
-                  spellCheck={false}
-
-                  aria-label="SVG input code"
-
-                  className={`w-full min-w-0 h-full p-3 md:p-4 resize-none outline-none border-none bg-transparent font-mono text-[13px] leading-[1.6] text-black placeholder:text-[#94A3B8] whitespace-pre-wrap break-all overscroll-contain ${svgInput && svgInput.trim() ? "overflow-auto brand-scrollbar" : "overflow-hidden"}`}
-
-                />
-
-                <div className="absolute bottom-0 left-0 right-[16px] h-[13px] md:h-[21px] bg-[#FFFFFF] pointer-events-none rounded-bl-[16px]" />
-
-                <button
-
-                  type="button"
-
-                  onClick={handleCopyDataUri}
-
-                  disabled={!svgInput}
-
-                  aria-label="Copy Data URI"
-
-                  title="Copy Data URI"
-
-                  className="absolute top-2 right-2 md:top-3 md:right-3 bg-white border border-[#E2E8F0] hover:border-brand-primary text-[#475569] hover:text-brand-primary rounded-[6px] p-1 md:p-1.5 flex items-center justify-center z-30 disabled:opacity-50 disabled:cursor-not-allowed shadow-xs cursor-pointer transition-colors"
-
-                >
-
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-
-                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-
-                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-
-                  </svg>
-
-                </button>
-
-              </div>
-
-
-
-              <input
-
-                ref={fileInputRef}
-
-                type="file"
-
-                aria-label="Upload SVG file"
-
-                accept=".svg,image/svg+xml"
-
-                className="absolute w-0 h-0 opacity-0 overflow-hidden"
-
-                onChange={(e) => {
-
-                  void handleFile(e.target.files?.[0]);
-
-                  e.target.value = "";
-
-                }}
-
-              />
-
-
-
-              {/* Drag & Drop Upload Box */}
-
-              <div
-
-                onClick={() => fileInputRef.current?.click()}
-
-                onDragOver={(e) => {
-
-                  e.preventDefault();
-
-                  setDragOver(true);
-
-                }}
-
-                onDragLeave={() => setDragOver(false)}
-
-                onDrop={handleDrop}
-
-                role="button"
-
-                tabIndex={0}
-
-                aria-label="Upload SVG file"
-
-                onKeyDown={(e) => {
-
-                  if (e.key === "Enter" || e.key === " ") fileInputRef.current?.click();
-
-                }}
-
-                className={`w-full h-[150px] md:h-[167px] rounded-[16px] border ${
-
-                  dragOver
-
-                    ? "border-solid border-brand-primary bg-gray-50"
-
-                    : "border-dashed md:border-solid border-[#8F8F8F] bg-transparent"
-
-                } mt-[16px] flex flex-col items-center justify-center gap-[8px] md:gap-[10px] p-[16px] md:p-[40px] cursor-pointer hover:bg-gray-50 focus-visible:border-brand-primary focus-visible:border-solid focus:outline-none active:border-brand-primary active:border-solid transition-colors`}
-
-              >
-
-                <Image
-
-                  src={IMAGES.drag}
-
-                  alt="Drag Cloud"
-
-                  width={64}
-
-                  height={64}
-
-                  className="object-contain w-[56px] h-[56px] md:w-[64px] md:h-[64px] transition-transform duration-300 group-hover:scale-105"
-
-                  style={{ width: "auto", height: "auto" }}
-
-                />
-
-                <div className="font-body text-[14px] md:text-[16px] leading-[18.67px] text-text-dark">
-
-                  <span className="font-normal">{tUpload("dragOrSelectSvg")}</span>
-
-                  <span className="font-medium text-brand-primary">{tUpload("selectSvg")}</span>
-
-                </div>
-
-              </div>
-
-
-
-              {/* Bottom Source Text & Privacy Notice */}
-
-              <p className="font-body font-normal text-[12px] md:text-[14px] text-[#475569] mt-[12px] md:mt-[10px]">
-
-                {dims.width && dims.height
-
-                  ? tUpload("sourceSize", { width: dims.width, height: dims.height, aspect: aspectLabel })
-
-                  : tUpload("sourceSizeUnknown")}
-
-              </p>
-
-
-
-              <div className="mt-[16px] lg:mt-auto flex flex-col w-full">
-
-                <p className="font-body text-[12px] md:text-[14px] text-[#475569] flex items-center justify-start gap-[6px]">
-
-                  <Image src={IMAGES.lock} alt="Lock" width={12} height={12} className="shrink-0 w-[12px] h-[12px]" style={{ width: "auto", height: "auto" }} />
-
-                  <span>{tUpload("privateNotice")}</span>
-
-                </p>
-
-              </div>
-
-            </div>
-
-
-
-            {/* Right Column (Visual Preview & Framework Output) - 537px Width */}
-
-            <div className="w-full min-w-0 lg:w-[537px] flex flex-col">
-
-              <div className="flex items-center justify-between mb-[12px] h-[36px]">
-
-                <div className="flex items-center gap-[6px]">
-                  <button
-                    type="button"
-                    onClick={() => setPreviewTab("visual")}
-                    className={`font-heading font-semibold text-[13px] md:text-[14px] px-2.5 py-1 rounded-[6px] transition-colors cursor-pointer ${
-                      previewTab === "visual"
-                        ? "bg-brand-primary text-white shadow-xs"
-                        : "text-[#475569] hover:text-brand-primary bg-[#FAF6F3] border border-[#E8DED7]"
-                    }`}
-                  >
-                    {t("livePreview")}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPreviewTab("code")}
-                    className={`font-heading font-semibold text-[13px] md:text-[14px] px-2.5 py-1 rounded-[6px] transition-colors cursor-pointer ${
-                      previewTab === "code"
-                        ? "bg-brand-primary text-white shadow-xs"
-                        : "text-[#475569] hover:text-brand-primary bg-[#FAF6F3] border border-[#E8DED7]"
-                    }`}
-                  >
-                    Code Preview
-                  </button>
-                </div>
-
-                <div className="flex items-center gap-[6px]">
-
-                  <span className="font-body text-[11px] md:text-[12px] font-medium text-brand-primary bg-[#FFF5F2] px-2.5 py-0.5 rounded-full border border-brand-primary/20">
-
-                    {dims.width || 24} × {dims.height || 24} px
-
-                  </span>
-
-                </div>
-
-              </div>
-
-
-
-              {svgInput && svgInput.trim().length > 0 && !isValid && (
-                <p role="alert" className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-                  Invalid SVG code identified
-                </p>
-              )}
-
-              {/* Live Vector Visual / Code Preview Box */}
-
-              <div
-
-                className={`w-full min-w-0 h-[200px] md:h-[302px] rounded-[16px] border border-[#8F8F8F] flex items-center justify-center relative overflow-hidden ${
-                  previewTab === "visual" ? "bg-transparent md:bg-gray-50/30 p-[24px] md:p-[40px]" : "bg-[#FAF8F6] p-3 md:p-4"
-                }`}
-
-                style={
-                  previewTab === "visual"
-                    ? {
-                        backgroundImage:
-                          "linear-gradient(45deg, #eee 25%, transparent 25%), linear-gradient(-45deg, #eee 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #eee 75%), linear-gradient(-45deg, transparent 75%, #eee 75%)",
-                        backgroundSize: "16px 16px",
-                        backgroundPosition: "0 0, 0 8px, 8px -8px, -8px 0px",
-                      }
-                    : undefined
-                }
-
-              >
-
-                {previewTab === "visual" ? (
-                  cleanSvgMarkup ? (
-
-                    <div
-
-                      className="w-full h-full flex items-center justify-center p-2 [&>svg]:max-w-full [&>svg]:max-h-full [&>svg]:w-auto [&>svg]:h-auto drop-shadow-sm z-10"
-
-                      dangerouslySetInnerHTML={{ __html: cleanSvgMarkup }}
-
-                    />
-
-                  ) : (
-
-                    <div className="text-text-muted text-[14px] text-center">No preview available</div>
-
-                  )
-                ) : (
-                  <div className="relative w-full h-full">
-                    <pre className={`w-full h-full text-left font-mono text-[11px] md:text-[13px] text-gray-800 bg-white border border-[#E8DED7] rounded-[10px] p-3 md:p-4 whitespace-pre-wrap break-all select-all z-10 ${generatedCode ? "overflow-auto brand-scrollbar" : "overflow-hidden"}`}>
-                      <code>{generatedCode || "// No component code generated yet."}</code>
-                    </pre>
-                    <button
-                      type="button"
-                      onClick={handleCopyCode}
-                      disabled={!generatedCode}
-                      aria-label="Copy Code"
-                      title="Copy Code"
-                      className="absolute top-2 right-2 md:top-3 md:right-3 bg-white border border-[#E2E8F0] hover:border-brand-primary text-[#475569] hover:text-brand-primary rounded-[6px] p-1 md:p-1.5 flex items-center justify-center z-30 disabled:opacity-50 disabled:cursor-not-allowed shadow-xs cursor-pointer transition-colors"
-                    >
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                      </svg>
-                    </button>
+                    {svgInput.trim() && (
+                      <button
+                        type="button"
+                        onClick={handleClearSvg}
+                        className="rounded-md px-2 py-1 text-xs font-medium text-brand-primary transition-colors hover:bg-[#FFF3ED] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
+                      >
+                        {tUpload("clear")}
+                      </button>
+                    )}
                   </div>
+                </div>
+
+                <div className="relative h-[220px] overflow-hidden rounded-2xl border border-[#D7D2CE] bg-white transition-colors focus-within:border-brand-primary sm:h-[260px] lg:h-[302px]">
+                  <textarea
+                    id="react-svg-textarea"
+                    value={svgInput}
+                    onChange={(event) => setSvgInput(event.target.value)}
+                    placeholder={SVG_EDITOR_PLACEHOLDER}
+                    spellCheck={false}
+                    aria-label="SVG input code"
+                    className={`h-full w-full resize-none bg-transparent p-4 pr-12 font-mono text-xs leading-5 text-[#1F2937] outline-none placeholder:text-[#A8A29E] sm:text-[13px] ${svgInput.trim() ? "overflow-auto brand-scrollbar" : "overflow-hidden"}`}
+                  />
+                </div>
+
+                {svgInput.trim() && !isValid && (
+                  <p role="alert" className="mt-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                    Invalid SVG code identified
+                  </p>
                 )}
 
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  aria-label="Upload SVG file"
+                  accept=".svg,image/svg+xml"
+                  className="sr-only"
+                  onChange={(event) => {
+                    void handleFile(event.target.files?.[0]);
+                    event.target.value = "";
+                  }}
+                />
+                <div
+                  onClick={() => fileInputRef.current?.click()}
+                  onDragOver={(event) => {
+                    event.preventDefault();
+                    setDragOver(true);
+                  }}
+                  onDragLeave={() => setDragOver(false)}
+                  onDrop={handleDrop}
+                  role="button"
+                  tabIndex={0}
+                  aria-label="Upload SVG file"
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      fileInputRef.current?.click();
+                    }
+                  }}
+                  className={`relative mt-3 flex min-h-[108px] cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-4 pb-7 pt-3 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary lg:min-h-[120px] ${dragOver ? "border-brand-primary bg-[#FFF3ED]" : "border-[#D7D2CE] bg-white hover:border-brand-primary hover:bg-[#FFFAF6]"}`}
+                >
+                  <Image src={IMAGES.drag} alt="" width={28} height={28} className="h-8 w-8 object-contain" />
+                  <span className="text-sm text-[#475569]">
+                    {tUpload("dragOrSelectSvg")} <span className="font-semibold text-brand-primary">{tUpload("selectSvg")}</span>
+                  </span>
+                  <span className="absolute bottom-2 left-4 text-left text-[10px] text-[#94A3B8]">
+                    {dims.width && dims.height
+                      ? tUpload("sourceSize", { width: dims.width, height: dims.height, aspect: aspectLabel })
+                      : tUpload("sourceSizeUnknown")}
+                  </span>
+                </div>
               </div>
 
-
-
-              {/* Controls & Framework Settings Card */}
-
-              <div className="w-full min-w-0 mt-[16px] md:mt-[20px] grow flex flex-col justify-between">
-
-                <div className="w-full min-w-0 max-w-full p-[14px] md:p-[16px] bg-white rounded-[14px] border border-[#8F8F8F] flex flex-col gap-[12px]">
-
-                  
-
-                  {/* Framework Pill Tabs */}
-
-                  <div role="group" aria-label="Conversion formats" className="flex w-full min-w-0 max-w-full items-center gap-[6px] overflow-x-auto overflow-y-hidden overscroll-x-contain pb-[2px] scrollbar-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-
-                    {FRAMEWORK_TABS.map((tab) => (
-
-                      <button
-
-                        key={tab.id}
-
-                        type="button"
-
-                        onClick={() => setActiveTab(tab.id)}
-
-                        className={`shrink-0 px-[10px] py-[5px] rounded-[8px] font-heading font-semibold text-[12px] whitespace-nowrap transition-all cursor-pointer ${
-
-                          activeTab === tab.id
-
-                            ? "bg-brand-primary text-white shadow-xs"
-
-                            : "bg-[#FAF6F3] text-text-dark hover:bg-[#FFF5F2] hover:text-brand-primary border border-[#E8DED7]"
-
-                        }`}
-
-                      >
-
-                        {tab.label}
-
-                      </button>
-
-                    ))}
-
-                  </div>
-
-
-
-                  {/* Component Options Row */}
-
-                  <div className="flex min-w-0 max-w-full flex-col sm:flex-row items-start sm:items-center justify-between gap-[10px] pt-[8px] border-t border-[#E8DED7] flex-wrap">
-
-                    <div className="flex items-center gap-[8px] w-full sm:w-auto">
-
-                      <label className="font-heading font-semibold text-[13px] text-text-dark shrink-0">
-
-                        {t("componentNameLabel")}:
-
-                      </label>
-
-                      <input
-
-                        type="text"
-
-                        value={componentName}
-
-                        onChange={(e) => setComponentName(e.target.value)}
-
-                        placeholder="RocketIcon"
-
-                        className="min-w-0 flex-1 px-[10px] py-[4px] rounded-[6px] border border-[#E8DED7] font-mono text-[12.5px] text-text-dark focus:outline-none focus:border-brand-primary sm:flex-none sm:w-[150px]"
-
-                      />
-
-                    </div>
-
-
-
-                    <div className="flex min-w-0 max-w-full items-center gap-[14px] flex-wrap">
-
-                      <label className="inline-flex items-center gap-[6px] cursor-pointer select-none">
-
-                        <input
-
-                          type="checkbox"
-
-                          checked={currentColor}
-
-                          onChange={(e) => setCurrentColor(e.target.checked)}
-
-                          className="w-4 h-4 accent-brand-primary rounded cursor-pointer"
-
-                        />
-
-                        <span className="font-body text-[12px] text-text-dark">
-
-                          {t("useCurrentColor")}
-
-                        </span>
-
-                      </label>
-
-
-
-                      {(activeTab === "react-tsx" || activeTab === "react-jsx") && (
-
-                        <label className="inline-flex items-center gap-[6px] cursor-pointer select-none">
-
-                          <input
-
-                            type="checkbox"
-
-                            checked={forwardRef}
-
-                            onChange={(e) => setForwardRef(e.target.checked)}
-
-                            className="w-4 h-4 accent-brand-primary rounded cursor-pointer"
-
-                          />
-
-                          <span className="font-body text-[12px] text-text-dark">
-
-                            forwardRef
-
-                          </span>
-
-                        </label>
-
-                      )}
-
-                    </div>
-
-                  </div>
-
-
-
+              <div className="min-w-0">
+                <div className="mb-2 flex min-h-8 items-center justify-between gap-3">
+                  <span className="font-heading text-sm font-semibold text-[#334155]">Live Preview</span>
+                  <span className="text-xs font-medium text-[#64748B]">
+                    {dims.width || 24} × {dims.height || 24} px
+                  </span>
                 </div>
 
-
-
-                {/* Primary Export Button Row */}
-
-                <div className="flex flex-col items-center justify-center gap-[12px] md:gap-[16px] mt-[12px] md:mt-[16px] relative">
-
-                  <Button
-
-                    className="w-full max-w-[300px] h-[44px] md:h-[48px] px-[12px] md:px-[32px] rounded-[12px] gap-[8px] shadow-sm cursor-pointer"
-
-                    onClick={handleDownload}
-
-                    disabled={!generatedCode || isDownloading}
-
-                  >
-
-                    <span className="flex items-center justify-center gap-[6px] md:gap-[8px] text-[14px] md:text-[16px] w-full font-semibold">
-
-                      {isDownloading ? "Checking\u2026" : t("downloadFile")}
-
-                      <Image
-
-                        src={IMAGES.exportIcon}
-
-                        alt=""
-
-                        width={16}
-
-                        height={16}
-
-                        className="brightness-0 invert"
-
+                <div
+                  className="relative flex h-[220px] min-w-0 items-center justify-center overflow-hidden rounded-2xl border border-[#D7D2CE] bg-white p-5 sm:h-[260px] lg:h-[302px]"
+                  style={transparentPreview ? {
+                    backgroundImage: "linear-gradient(45deg, #EAE5E1 25%, transparent 25%), linear-gradient(-45deg, #EAE5E1 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #EAE5E1 75%), linear-gradient(-45deg, transparent 75%, #EAE5E1 75%)",
+                    backgroundSize: "18px 18px",
+                    backgroundPosition: "0 0, 0 9px, 9px -9px, -9px 0px",
+                  } : undefined}
+                >
+                    {cleanSvgMarkup ? (
+                      <div
+                        className="flex max-h-full items-center justify-center [&>svg]:h-full [&>svg]:max-h-full [&>svg]:max-w-full [&>svg]:w-full"
+                        style={{
+                          width: `${previewWidth * previewScale}px`,
+                          maxWidth: "100%",
+                          aspectRatio: `${dims.width || 24} / ${dims.height || 24}`,
+                        }}
+                        dangerouslySetInnerHTML={{ __html: svgForGeneration }}
                       />
-
-                    </span>
-
-                  </Button>
-
-
-
-
-
+                    ) : (
+                      <div className="flex flex-col items-center gap-3 text-center text-[#94A3B8]">
+                        <svg aria-hidden="true" viewBox="0 0 64 56" className="h-14 w-16" fill="none" stroke="currentColor" strokeWidth="2">
+                          <rect x="9" y="11" width="46" height="36" rx="5" />
+                          <circle cx="23" cy="23" r="4" />
+                          <path d="m13 42 13-12 9 8 8-7 11 11" />
+                          <path d="M18 5h28M23 1h18" />
+                        </svg>
+                        <span className="text-sm">Paste SVG code or upload a file to preview</span>
+                      </div>
+                    )}
                 </div>
 
-
+                <div className="mt-3 grid grid-cols-2 gap-3">
+                  <label className="block min-w-0 text-xs font-semibold text-[#64748B]">
+                    <span className="mb-1.5 block">Width (px)</span>
+                    <select
+                      value={previewWidth}
+                      onChange={(event) => setPreviewWidth(Number(event.target.value))}
+                      className="h-10 w-full rounded-lg border border-[#D7D2CE] bg-white px-3 text-sm font-normal text-[#334155] outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/20"
+                    >
+                      {[240, 360, 480, 640, 800].map((width) => <option key={width} value={width}>{width}px</option>)}
+                    </select>
+                  </label>
+                  <label className="block min-w-0 text-xs font-semibold text-[#64748B]">
+                    <span className="mb-1.5 block">Scale</span>
+                    <select
+                      value={previewScale}
+                      onChange={(event) => setPreviewScale(Number(event.target.value))}
+                      className="h-10 w-full rounded-lg border border-[#D7D2CE] bg-white px-3 text-sm font-normal text-[#334155] outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/20"
+                    >
+                      {[1, 2, 4].map((scale) => <option key={scale} value={scale}>{scale}x</option>)}
+                    </select>
+                  </label>
+                  <label className="col-span-2 flex h-10 cursor-pointer items-center justify-between rounded-lg border border-[#D7D2CE] bg-white px-3 text-sm text-[#334155]">
+                    <span>Transparent Background</span>
+                    <input
+                      type="checkbox"
+                      checked={transparentPreview}
+                      onChange={(event) => setTransparentPreview(event.target.checked)}
+                      className="h-4 w-4 accent-brand-primary"
+                    />
+                  </label>
+                </div>
 
               </div>
-
             </div>
 
+            <div className="mt-5 rounded-xl border border-[#F2B39A] bg-[#FFFCFA] p-4 sm:p-5 lg:mt-6 lg:p-6">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-[1.45fr_1.1fr_0.85fr] md:gap-5">
+                <fieldset className="min-w-0">
+                  <legend className="mb-2 text-xs font-semibold text-[#475569]">Framework</legend>
+                  <div className="flex flex-wrap gap-2">
+                    {FRAMEWORK_OPTIONS.map((option) => {
+                      const selected = option.id === "react-tsx"
+                        ? activeTab === "react-tsx" || activeTab === "react-jsx"
+                        : option.id === "preact-tsx"
+                          ? activeTab === "preact-tsx" || activeTab === "preact-jsx"
+                          : activeTab === option.id;
+                      return (
+                        <button
+                          key={option.id}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => setActiveTab(option.id)}
+                          className={`min-w-[132px] rounded-md border px-5 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary ${selected ? "border-brand-primary bg-brand-primary text-white" : "border-[#E7DED8] bg-white text-[#334155] hover:border-brand-primary hover:text-brand-primary"}`}
+                        >
+                          {option.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </fieldset>
 
+                <fieldset className="min-w-0">
+                  <legend className="mb-2 text-xs font-semibold text-[#475569]">Language</legend>
+                  {activeTab === "react-tsx" || activeTab === "react-jsx" || activeTab === "preact-tsx" || activeTab === "preact-jsx" ? (
+                    <div className="flex flex-wrap gap-2">
+                      {((activeTab === "preact-tsx" || activeTab === "preact-jsx")
+                        ? (["preact-tsx", "preact-jsx"] as const)
+                        : (["react-tsx", "react-jsx"] as const)).map((language) => (
+                        <button
+                          key={language}
+                          type="button"
+                          aria-pressed={activeTab === language}
+                          onClick={() => setActiveTab(language)}
+                          className={`min-w-[156px] rounded-md border px-5 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary ${activeTab === language ? "border-brand-primary bg-brand-primary text-white" : "border-[#E7DED8] bg-white text-[#334155] hover:border-brand-primary hover:text-brand-primary"}`}
+                        >
+                          {language.endsWith("tsx") ? "TypeScript · TSX" : "JavaScript · JSX"}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="rounded-md border border-[#E7DED8] bg-white px-3 py-2 text-xs text-[#64748B]">
+                      {activeTab === "vue" ? "Vue SFC" : activeTab === "svelte" ? "Svelte" : activeTab === "tailwind" ? "HTML" : "TypeScript · TSX"}
+                    </p>
+                  )}
+                </fieldset>
 
+                <div className="min-w-0">
+                  <label htmlFor="component-architecture" className="mb-2 block text-xs font-semibold text-[#475569]">Architecture</label>
+                  <select
+                    id="component-architecture"
+                    value={forwardRef ? "forward-ref" : "function"}
+                    onChange={(event) => setForwardRef(event.target.value === "forward-ref")}
+                    disabled={!(["react-tsx", "react-jsx", "preact-tsx", "preact-jsx"].includes(activeTab))}
+                    className="h-[42px] w-full rounded-md border border-[#D7D2CE] bg-white px-3 text-sm text-[#334155] outline-none transition-colors focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/20 disabled:cursor-not-allowed disabled:bg-[#F7F4F1] disabled:text-[#94A3B8]"
+                  >
+                    <option value="function">Function Component</option>
+                    <option value="forward-ref">Forward Ref Component</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="mt-4 flex flex-col gap-3 border-t border-[#EFE4DE] pt-4 sm:flex-row sm:items-center sm:justify-between">
+                <label htmlFor="component-name" className="text-xs font-semibold text-[#475569]">{t("componentNameLabel")}</label>
+                <input
+                  id="component-name"
+                  type="text"
+                  value={componentName}
+                  onChange={(event) => setComponentName(event.target.value)}
+                  placeholder="CustomIcon"
+                  className="w-full min-w-0 rounded-md border border-[#E7DED8] bg-white px-3 py-2 font-mono text-xs text-[#334155] outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/20 sm:max-w-xs"
+                />
+              </div>
+
+              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
+                {[
+                  { label: "Expand props", checked: expandProps, set: setExpandProps, disabled: activeTab === "tailwind" },
+                  { label: t("useCurrentColor"), checked: currentColor, set: setCurrentColor, disabled: activeTab === "tailwind" },
+                  { label: "Remove width/height", checked: removeDimensions, set: setRemoveDimensions, disabled: activeTab === "tailwind" },
+                  { label: "Run SVG optimization", checked: runOptimization, set: setRunOptimization, disabled: false },
+                ].map((toggle) => (
+                  <label
+                    key={toggle.label}
+                    className={`flex min-h-[42px] cursor-pointer items-center justify-between gap-3 rounded-md border border-[#E7DED8] bg-white px-3 py-2 text-xs font-medium text-[#334155] transition-colors hover:border-brand-primary ${toggle.disabled ? "cursor-not-allowed opacity-50" : ""}`}
+                  >
+                    <span>{toggle.label}</span>
+                    <span className={`relative h-[18px] w-8 shrink-0 rounded-full transition-colors ${toggle.checked ? "bg-brand-primary" : "bg-[#D8DDE3]"}`}>
+                      <input
+                        type="checkbox"
+                        checked={toggle.checked}
+                        disabled={toggle.disabled}
+                        onChange={(event) => toggle.set(event.target.checked)}
+                        className="peer sr-only"
+                        aria-label={toggle.label}
+                      />
+                      <span className={`pointer-events-none absolute top-[3px] h-3 w-3 rounded-full bg-white shadow-sm transition-transform ${toggle.checked ? "translate-x-[17px]" : "translate-x-[3px]"}`} />
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </div>
+            <div className="mt-5 flex flex-col items-stretch justify-center gap-3 sm:flex-row">
+              <Button
+                className="h-10 w-full rounded-lg px-5 text-xs font-semibold shadow-sm sm:w-auto sm:min-w-[152px]"
+                onClick={handleDownload}
+                disabled={!generatedCode || isDownloading}
+              >
+                <span className="flex items-center justify-center gap-2">
+                  {isDownloading ? "Preparing…" : "Download Code"}
+                  <Image src={IMAGES.exportIcon} alt="" width={16} height={16} className="brightness-0 invert" />
+                </span>
+              </Button>
+              <Button
+                variant="outline"
+                className="h-10 w-full rounded-lg px-5 text-xs font-semibold sm:w-auto sm:min-w-[142px]"
+                onClick={handleCopyCode}
+                disabled={!generatedCode}
+              >
+                <span className="flex items-center justify-center gap-2">
+                  {copiedCode ? "Copied" : "Copy Code"}
+                  <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3" /></svg>
+                </span>
+              </Button>
+            </div>
           </div>
-
-
-
         </div>
-
-      </div>
-
-    </section>
+      </section>
 
       {showSignupPrompt && status !== "authed" && (
-
         <SignupPromptModal onClose={() => setShowSignupPrompt(false)} />
-
       )}
-
     </>
-
   );
 
 }

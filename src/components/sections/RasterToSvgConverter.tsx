@@ -16,6 +16,7 @@ import { showToast } from "@/lib/client/toast-bridge";
 import { trackConversion } from "@/lib/client/analytics";
 import { IMAGES } from "@/lib/shared/images";
 import { useTranslations } from "next-intl";
+import { ColorPickerPopover } from "@/components/ui/ColorPickerPopover";
 
 const STORAGE_KEY = "crush_vectorizer_state";
 const STORAGE_KEY_IMAGE = "crush_vectorizer_image";
@@ -148,15 +149,15 @@ function VectorDropdown({
             onToggle();
           }
         }}
-        className={`relative w-full h-[48px] md:h-[60px] rounded-[12px] border ${
-          isOpen ? "border-[#D94A1E]" : "border-[#8F8F8F]"
+        className={`relative w-full h-[48px] rounded-[10px] border ${
+          isOpen ? "border-[#D94A1E]" : "border-[#D5D8DC]"
         } flex items-center justify-between bg-white px-[12px] md:px-[14px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary transition-colors select-none ${
           disabled ? "opacity-50 cursor-not-allowed" : "hover:border-[#D94A1E]"
         }`}
       >
         {value === "Custom" && customColor ? (
           <div className="flex items-center gap-2 min-w-0">
-            <span className="font-body font-medium text-[14px] md:text-[16px] text-[#353A3E] truncate">
+            <span className="font-body font-medium text-[14px] text-[#353A3E] truncate">
               Custom
             </span>
             <span
@@ -168,7 +169,7 @@ function VectorDropdown({
             </span>
           </div>
         ) : (
-          <span className="font-body font-medium text-[14px] md:text-[16px] text-[#353A3E] truncate">
+          <span className="font-body font-medium text-[14px] text-[#353A3E] truncate">
             {selected.label}
           </span>
         )}
@@ -258,77 +259,15 @@ function CustomBackgroundColorPicker({
   onChange: (color: string) => void;
   disabled?: boolean;
 }) {
-  const [isOpen, setIsOpen] = useState(false);
-  const pickerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const closeOnOutsideClick = (event: MouseEvent) => {
-      if (!pickerRef.current?.contains(event.target as Node)) setIsOpen(false);
-    };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setIsOpen(false);
-    };
-    document.addEventListener("mousedown", closeOnOutsideClick);
-    document.addEventListener("keydown", closeOnEscape);
-    return () => {
-      document.removeEventListener("mousedown", closeOnOutsideClick);
-      document.removeEventListener("keydown", closeOnEscape);
-    };
-  }, [isOpen]);
-
   return (
-    <div ref={pickerRef} className="relative mt-2 w-full">
-      <button
-        type="button"
-        aria-label="Choose custom background color"
-        aria-expanded={isOpen}
-        onClick={() => setIsOpen((open) => !open)}
+    <div className="mt-2 w-full">
+      <ColorPickerPopover
+        color={color}
+        onChange={onChange}
+        label="Choose custom background color"
         disabled={disabled}
-        className="flex h-9 items-center gap-2 rounded-lg border border-[#F2EDE8] bg-white px-3 text-xs font-medium text-text-dark shadow-sm transition-colors hover:border-brand-primary disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        <span className="h-4 w-4 rounded border border-gray-300" style={{ backgroundColor: color }} />
-        <span>{color.toUpperCase()}</span>
-      </button>
-      {isOpen && (
-        <div role="dialog" aria-label="Custom background color" className="absolute left-0 top-[calc(100%+6px)] z-50 w-[min(280px,calc(100vw-2rem))] rounded-xl border border-[#F2EDE8] bg-white p-3 shadow-[0px_12px_32px_rgba(32,36,39,0.16)]">
-          <div className="mb-3 flex flex-wrap items-center gap-2">
-            {COLOR_PRESETS.map((preset) => (
-              <button
-                key={preset.hex}
-                type="button"
-                aria-label={`${preset.name} preset`}
-                title={preset.name}
-                onClick={() => onChange(preset.hex)}
-                className={`h-6 w-6 rounded-full border-2 transition-transform hover:scale-110 ${color.toLowerCase() === preset.hex ? "border-brand-primary ring-2 ring-brand-primary/25" : "border-gray-200"}`}
-                style={{ backgroundColor: preset.hex }}
-              />
-            ))}
-          </div>
-          <div className="flex items-center gap-2">
-            <label title="Open color picker" className="relative h-9 w-9 shrink-0 cursor-pointer overflow-hidden rounded-md border border-gray-300" style={{ backgroundColor: color }}>
-              <input
-                type="color"
-                value={/^#[0-9a-f]{6}$/i.test(color) ? color : "#ffffff"}
-                onChange={(event) => onChange(event.target.value)}
-                aria-label="Pick custom background color"
-                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-              />
-            </label>
-            <input
-              type="text"
-              value={color}
-              onChange={(event) => onChange(event.target.value)}
-              onBlur={(event) => onChange(normalizeHex(event.target.value))}
-              maxLength={7}
-              aria-label="Custom background hex color"
-              placeholder="#FFFFFF"
-              className="h-9 min-w-0 flex-1 rounded-md border border-gray-300 px-2 font-mono text-xs uppercase outline-none focus:border-brand-primary"
-            />
-            <span aria-hidden="true" className="h-9 w-9 shrink-0 rounded-md border border-gray-200" style={{ backgroundColor: color }} />
-          </div>
-        </div>
-      )}
+        presets={COLOR_PRESETS}
+      />
     </div>
   );
 }
@@ -695,6 +634,17 @@ export function RasterToSvgConverter() {
     } catch {}
   }
 
+  function handleResetSettings() {
+    setRasterQuality("standard");
+    setRasterColors("Auto");
+    setRasterMode("auto");
+    setRasterBackground("Preserve");
+    setRasterBgColor("#ffffff");
+    setOpenDropdown(null);
+    setResult(null);
+    setError(null);
+  }
+
   async function handleLoadSample() {
     try {
       const res = await fetch("/apple-touch-icon.png");
@@ -885,19 +835,19 @@ export function RasterToSvgConverter() {
     <>
       <section
         id="converter"
-        className="w-full min-w-0 max-w-full md:max-w-[720px] lg:max-w-[1280px] mx-auto mt-[24px] md:mt-[48px] mb-[60px] md:mb-[100px] scroll-mt-[70px] md:scroll-mt-[96px]"
+        className="w-full min-w-0 max-w-full md:max-w-[720px] lg:max-w-[1286px] mx-auto mt-[24px] md:mt-[48px] mb-[60px] md:mb-[100px] scroll-mt-[70px] md:scroll-mt-[96px]"
         style={{ cursor: "default" }}
       >
         {/* Outer Dashed Border Box */}
         <div className="w-full min-w-0 max-w-full h-auto border-none md:border md:border-dashed md:border-[#8F8F8F] rounded-none md:rounded-[32px] p-0 md:p-[12px] transition-all duration-300">
           {/* Inner Dashed Border Box */}
-          <div className="w-full min-w-0 max-w-full h-auto bg-transparent md:bg-[#FFFFFF] border-none md:border md:border-dashed md:border-[#8F8F8F] rounded-none md:rounded-[24px] flex flex-col justify-center px-0 md:px-[40px] py-[20px] md:py-[20px] transition-all duration-300">
+          <div className="w-full min-w-0 max-w-full h-auto bg-transparent md:bg-[#FFFFFF] border-none md:border md:border-dashed md:border-[#8F8F8F] rounded-none md:rounded-[24px] flex flex-col justify-center px-0 md:px-[68px] py-[20px] md:py-[56px] transition-all duration-300">
             {/* Two-Column Grid */}
-            <div className="flex min-w-0 flex-col lg:flex-row lg:items-start justify-center w-full gap-[24px] md:gap-[30px]">
+            <div className="flex min-w-0 flex-col xl:flex-row xl:items-start justify-center w-full gap-[24px] md:gap-[30px] xl:gap-[24px]">
               {/* ============================================================ */}
               {/* LEFT COLUMN: Source Image Upload & Info                      */}
               {/* ============================================================ */}
-              <div className="w-full min-w-0 lg:w-[537px] flex flex-col">
+              <div className="w-full min-w-0 xl:w-[547px] xl:shrink-0 flex flex-col">
                 {/* Column Header */}
                 <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-[10px] gap-y-[4px] mb-[12px] min-h-[36px]">
                   <h2 className="min-w-0 font-heading font-semibold text-[16px] text-[#475569]">
@@ -977,7 +927,7 @@ export function RasterToSvgConverter() {
                     onKeyDown={(e) => {
                       if ((e.key === "Enter" || e.key === " ") && !converting) fileInputRef.current?.click();
                     }}
-                    className={`relative w-full h-[220px] md:h-[302px] rounded-[16px] border cursor-pointer ${
+                    className={`relative w-full h-[220px] md:h-[364px] rounded-[12px] border cursor-pointer ${
                       dragOver
                         ? "border-solid border-brand-primary bg-orange-50/40"
                         : `border-[#8F8F8F] bg-white ${converting ? '' : 'hover:bg-gray-50/60'} focus-visible:border-brand-primary focus-visible:outline-none`
@@ -1052,131 +1002,51 @@ export function RasterToSvgConverter() {
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === " ") fileInputRef.current?.click();
                     }}
-                  className={`w-full min-w-0 max-w-full h-[220px] md:h-[302px] rounded-[16px] border ${
+                    className={`w-full min-w-0 max-w-full h-[220px] md:h-[364px] rounded-[12px] border ${
                       dragOver
                         ? "border-solid border-brand-primary bg-orange-50/30"
-                        : "border-dashed md:border-solid border-[#8F8F8F] bg-white"
-                    } flex flex-col items-center justify-center gap-[10px] md:gap-[12px] p-[20px] cursor-pointer hover:bg-gray-50/80 focus-visible:border-brand-primary focus-visible:border-solid focus:outline-none active:border-brand-primary transition-colors`}
+                        : "border-dashed border-[#D5D8DC] bg-white"
+                    } flex flex-col items-center justify-center gap-[12px] p-[20px] cursor-pointer hover:bg-gray-50/80 focus-visible:border-brand-primary focus-visible:border-solid focus:outline-none active:border-brand-primary transition-colors`}
                   >
                     <Image
                       src={IMAGES.drag}
                       alt="Upload Image"
                       width={72}
                       height={72}
-                      className="w-[56px] h-[56px] md:w-[72px] md:h-[72px] object-contain transition-transform duration-300 group-hover:scale-105"
+                      className="w-[48px] h-[48px] md:w-[56px] md:h-[56px] object-contain transition-transform duration-300 group-hover:scale-105"
                       style={{ width: "auto", height: "auto" }}
                     />
 
-                    <div className="max-w-full min-w-0 break-words font-body text-[15px] md:text-[17px] text-text-dark text-center">
-                      <span className="font-normal">Drag &amp; Drop or </span>
-                      <span className="font-semibold text-brand-primary">{t("selectImage")}</span>
+                    <div className="max-w-full min-w-0 break-words font-body text-[16px] md:text-[18px] font-semibold text-text-dark text-center">
+                      {t("uploadLabel")}
                     </div>
 
-                     <p className="max-w-full min-w-0 break-words font-body text-[12px] md:text-[14px] text-[#64748B] text-center">
-                       {t("uploadHint")}
-                     </p>
+                    <p className="text-center font-body text-[12px] md:text-[13px] text-[#64748B]">{t("browseHint")}</p>
 
-                    <div className="flex min-w-0 max-w-full items-center justify-center gap-2 mt-1">
-                      <span className="inline-flex min-w-0 max-w-full flex-wrap items-center justify-center gap-1 text-[11px] text-[#64748B] bg-gray-100 border border-gray-200 px-2 py-0.5 rounded-full">
-                        <kbd className="font-mono text-[10px] bg-white border border-gray-300 px-1 rounded text-[#475569]">
-                          Ctrl+V
-                        </kbd>{" "}
-                        paste clipboard image
-                      </span>
-                    </div>
+                    <span className="inline-flex min-w-[230px] items-center justify-center rounded-[10px] bg-gradient-to-r from-[#D94A1E] to-[#FF9A3D] px-8 py-[14px] font-body text-[15px] font-semibold text-white shadow-sm">
+                      {t("selectImage")}
+                    </span>
+
+                    <p className="max-w-full min-w-0 break-words font-body text-[12px] md:text-[13px] text-[#64748B] text-center">
+                      {t("uploadHint")}
+                    </p>
                   </div> 
                 )} 
 
                 {error && (
                   <p role="alert" className="mt-2 text-sm text-red-500">{error}</p>
                 )}
-
-                {/* Source Metadata or Feature Guide Box */}
                 {rasterDataUrl ? (
-                  <div className="w-full min-w-0 max-w-full h-auto min-h-[176px] md:h-[180px] rounded-[16px] border border-[#E2E8F0] bg-[#FAF9F6] p-[14px] md:p-[16px] flex flex-col justify-between mt-[16px] transition-all">
-                    {/* Row 1: File Info */}
-                    <div className="flex items-center justify-between gap-[10px]">
-                      <div className="flex items-center gap-[8px] min-w-0">
-                        <div className="px-2 min-w-[28px] h-[28px] rounded-lg bg-white border border-gray-200 flex items-center justify-center shrink-0">
-                          <span className="font-heading font-bold text-[10px] text-brand-primary">
-                            {fileExt}
-                          </span>
-                        </div>
-                        <span className="font-body font-semibold text-[13px] md:text-[14px] text-[#202427] truncate">
-                          {imageName || "raster-image.png"}
-                        </span>
-                      </div>
-                      <span className="font-body text-[11px] md:text-[12px] text-[#64748B] bg-white border border-gray-200 px-2 py-0.5 rounded-md shrink-0 font-medium font-mono">
-                        {formatFileSize(imageSize)}
-                      </span>
-                    </div>
-
-                    {/* Row 2: 3 Metrics Cards */}
-                    <div className="grid min-w-0 grid-cols-3 gap-[8px] text-[12px] md:text-[13px]">
-                      <div className="bg-white border border-gray-200/80 rounded-lg p-[6px] md:p-[8px] flex flex-col">
-                        <span className="text-[#64748B] text-[10px] md:text-[11px] font-body">{t("dimensions")}</span>
-                        <strong className="font-medium text-[#202427] text-[12px] md:text-[13px] truncate">
-                          {imageDims ? `${imageDims.width}×${imageDims.height}` : "..."}
-                        </strong>
-                      </div>
-                      <div className="bg-white border border-gray-200/80 rounded-lg p-[6px] md:p-[8px] flex flex-col">
-                        <span className="text-[#64748B] text-[10px] md:text-[11px] font-body">{t("aspectRatio")}</span>
-                        <strong className="font-medium text-[#202427] text-[12px] md:text-[13px] truncate">
-                          {imageDims ? (imageDims.width / imageDims.height).toFixed(2) : "—"}
-                        </strong>
-                      </div>
-                      <div className="bg-white border border-gray-200/80 rounded-lg p-[6px] md:p-[8px] flex flex-col">
-                        <span className="text-[#64748B] text-[10px] md:text-[11px] font-body">{t("inputFormat")}</span>
-                        <strong className="font-medium text-[#202427] text-[12px] md:text-[13px] truncate">
-                          {fileExt} Bitmap
-                        </strong>
-                      </div>
-                    </div>
-
-                    {/* Row 3: Status Line */}
-                    <div className="flex items-center justify-between text-[11px] md:text-[12px] text-[#64748B] border-t border-gray-200/80 pt-[6px]">
-                      <span className="truncate">
-                        Mode: <strong className="text-[#202427] font-medium">{rasterMode}</strong> &bull; Quality: <strong className="text-[#202427] font-medium">{rasterQuality}</strong> &bull; Colors: <strong className="text-[#202427] font-medium">{rasterColors}</strong> &bull; BG: <strong className="text-[#202427] font-medium">{rasterBackground}</strong>
-                      </span>
-                      <span className="text-brand-primary font-medium shrink-0 ml-2">{t("ready")}</span>
-                    </div>
-                  </div>
+                  <p className="mt-4 min-h-8 text-[12px] leading-5 text-[#64748B]">
+                    <span className="font-medium text-[#334155]">{imageName || "raster-image.png"}</span>
+                    {imageDims ? ` · ${imageDims.width} × ${imageDims.height}px` : ""}
+                    {imageSize ? ` · ${formatFileSize(imageSize)}` : ""}
+                  </p>
                 ) : (
-                  <div className="w-full min-w-0 max-w-full h-auto min-h-[176px] md:h-[180px] rounded-[16px] border border-[#E2E8F0] bg-[#FAF9F6] p-[14px] md:p-[16px] flex flex-col justify-between mt-[16px] transition-all">
-                    <div className="font-heading font-semibold text-[13px] md:text-[14px] text-[#475569] flex min-w-0 flex-wrap items-center justify-between gap-[6px]">
-                      <span className="min-w-0 break-words">{t("dualEngineTitle")}</span>
-                      <span className="text-[11px] font-normal text-brand-primary bg-orange-50 border border-orange-200/60 px-2 py-0.5 rounded-full">{t("dualEngineBadge")}</span>
-                    </div>
-                    <ul className="text-[12px] md:text-[13px] text-[#64748B] flex flex-col gap-[4px]">
-                      <li className="flex items-center gap-2">
-                        <span className="text-brand-primary font-bold">✓</span>
-                        <span>{t("featureVectorTracing")}</span>
-                      </li>
-                      <li className="flex items-center gap-2">
-                        <span className="text-brand-primary font-bold">✓</span>
-                        <span>{t("featurePixelMode")}</span>
-                      </li>
-                       <li className="flex items-center gap-2">
-                         <span className="text-brand-primary font-bold">✓</span>
-                         <span>{t("featureAutoDetect")}</span>
-                       </li>
-                      <li className="flex items-center gap-2">
-                        <span className="text-brand-primary font-bold">✓</span>
-                        <span>{t("featurePrivacy")}</span>
-                      </li>
-                      <li className="flex items-center gap-2">
-                        <span className="text-brand-primary font-bold">✓</span>
-                        <span>{t("featureDownload")}</span>
-                      </li>
-                    </ul>
-                  </div>
+                  <p className="mt-4 min-h-8 text-[12px] leading-5 text-[#64748B]">
+                    {t("uploadTip")}
+                  </p>
                 )}
-
-                {/* Privacy Assurance Text */}
-                <p className="font-body text-[12px] md:text-[13px] text-[#475569] flex min-w-0 items-center justify-start gap-[6px] mt-[16px]">
-                  <Image src={IMAGES.lock} alt="Lock" width={12} height={12} className="shrink-0 w-[12px] h-[12px]" style={{ width: "auto", height: "auto" }} />
-                  <span className="min-w-0 break-words">{t("privateNotice")}</span>
-                </p>
 
                 {/* Result Details */}
                 {result && result.size > 0 && (
@@ -1200,7 +1070,7 @@ export function RasterToSvgConverter() {
               {/* ============================================================ */}
               {/* RIGHT COLUMN: Live Preview & Vector Controls                 */}
               {/* ============================================================ */}
-              <div className="w-full min-w-0 lg:w-[537px] flex flex-col">
+              <div className="w-full min-w-0 xl:w-[547px] xl:shrink-0 flex flex-col">
                 {/* Column Header with View Mode Tabs */}
                 <div className="flex min-w-0 flex-wrap items-center justify-between gap-[8px] mb-[12px] min-h-[36px]">
                   <h2 className="min-w-0 font-heading font-semibold text-[16px] text-[#475569]">
@@ -1249,7 +1119,7 @@ export function RasterToSvgConverter() {
 
                 {/* Main Preview Container */}
                 <div
-                  className="w-full min-w-0 h-[220px] md:h-[302px] rounded-[16px] border border-[#8F8F8F] flex items-center justify-center relative overflow-hidden bg-white p-[24px] md:p-[40px]"
+                  className="w-full min-w-0 h-[220px] md:h-[364px] rounded-[12px] border border-[#D5D8DC] flex items-center justify-center relative overflow-hidden bg-white p-[24px] md:p-[40px]"
                 >
                   {converting ? (
                     /* Converting Animation State */
@@ -1350,15 +1220,19 @@ export function RasterToSvgConverter() {
                   ) : null}
                 </div>
 
+              </div>
+            </div>
+
                 {/* ========================================================== */}
-                {/* Vector Settings (2x2 Grid)                                */}
+                {/* Vectorization settings spanning both columns             */}
                 {/* ========================================================== */}
                 <div
-                  className={`w-full min-w-0 mt-[16px] md:mt-[20px] transition-all duration-300 flex flex-col justify-between ${
+                  className={`w-full min-w-0 mt-[16px] md:mt-[20px] rounded-[12px] border border-[#F2B39A] bg-white p-[16px] md:p-[22px] transition-all duration-300 flex flex-col justify-between ${
                     converting ? "pointer-events-none opacity-50" : ""
                   }`}
                 >
-                  <div className="grid min-w-0 grid-cols-1 sm:grid-cols-2 gap-[12px] md:gap-[20px] w-full h-full">
+                  <h3 className="mb-4 font-heading font-semibold text-[17px] text-[#374151]">{t("settingsTitle")}</h3>
+                  <div className="grid min-w-0 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-[12px] md:gap-[20px] w-full">
                     {/* Quality Dropdown */}
                     <VectorDropdown
                       label={t("qualityLabel")}
@@ -1462,31 +1336,31 @@ export function RasterToSvgConverter() {
                 ) : (
                   <div className="flex min-w-0 max-w-full flex-col items-center justify-center gap-[12px] md:gap-[16px] mt-[12px] md:mt-[16px] relative">
                     {mounted && limitReached && status !== "authed" && (limitDownloadDone || !isSvgResult) ? (
-                      <button
-                        type="button"
-                        onClick={() => setShowSignupPrompt(true)}
-                        className="w-full max-w-[300px] h-[44px] md:h-[48px] px-[16px] md:px-[24px] rounded-[12px] bg-gradient-to-r from-[#D94A1E] to-[#FF9A3D] text-white font-body font-medium text-[14px] md:text-[16px] flex items-center justify-center hover:opacity-90 transition-opacity cursor-pointer shadow-sm"
-                      >
-                        {t("signUpUnlimited")}
-                      </button>
+                      <div className="flex w-full flex-wrap items-center justify-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => setShowSignupPrompt(true)}
+                          className="h-[48px] w-full max-w-[264px] rounded-[10px] bg-gradient-to-r from-[#D94A1E] to-[#FF9A3D] px-5 font-body text-[14px] font-semibold text-white shadow-sm transition-opacity hover:opacity-90"
+                        >
+                          {t("signUpUnlimited")}
+                        </button>
+                        <button type="button" onClick={handleResetSettings} disabled={converting} className="h-[48px] w-full max-w-[234px] rounded-[10px] border border-[#F2B39A] bg-white px-5 font-body text-[14px] font-semibold text-[#374151] transition-colors hover:bg-[#FFF7F3] disabled:opacity-50">{t("resetSettings")}</button>
+                      </div>
                     ) : isSvgResult ? (
                       <>
-                        <Button
-                          className="w-full max-w-[300px] h-[44px] md:h-[48px] px-[12px] md:px-[32px] rounded-[12px] gap-[8px] shadow-sm"
-                          onClick={handleDownload}
-                          disabled={converting}
-                        >
-                          <span className="flex items-center justify-center gap-[6px] md:gap-[8px] text-[14px] md:text-[16px] w-full">
-                            {t("downloadButton")}
-                            <Image
-                              src={IMAGES.exportIcon}
-                              alt=""
-                              width={16}
-                              height={16}
-                              className="brightness-0 invert"
-                            />
-                          </span>
-                        </Button>
+                        <div className="flex w-full flex-wrap items-center justify-center gap-3">
+                          <Button
+                            className="h-[48px] w-full max-w-[264px] rounded-[10px] px-5 shadow-sm"
+                            onClick={handleDownload}
+                            disabled={converting}
+                          >
+                            <span className="flex w-full items-center justify-center gap-2 text-[14px] font-semibold">
+                              {t("downloadButton")}
+                              <Image src={IMAGES.exportIcon} alt="" width={16} height={16} className="brightness-0 invert" />
+                            </span>
+                          </Button>
+                          <button type="button" onClick={handleResetSettings} disabled={converting} className="h-[48px] w-full max-w-[234px] rounded-[10px] border border-[#F2B39A] bg-white px-5 font-body text-[14px] font-semibold text-[#374151] transition-colors hover:bg-[#FFF7F3] disabled:opacity-50">{t("resetSettings")}</button>
+                        </div>
 
                         {/* Secondary Actions */}
                         <div className="flex items-center gap-[16px] mt-[2px]">
@@ -1520,28 +1394,23 @@ export function RasterToSvgConverter() {
                         </div>
                       </>
                     ) : (
-                      <Button
-                        className="w-full max-w-[300px] h-[44px] md:h-[48px] px-[12px] md:px-[32px] rounded-[12px] gap-[8px] shadow-sm"
-                        onClick={handleConvert}
-                        disabled={converting || !rasterDataUrl}
-                      >
-                        <span className="flex items-center justify-center gap-[8px] text-[16px] w-full">
-                          {t("convertButton")}
-                          <Image
-                            src={IMAGES.exportIcon}
-                            alt=""
-                            width={20}
-                            height={20}
-                            className="brightness-0 invert"
-                          />
-                        </span>
-                      </Button>
+                      <div className="flex w-full flex-wrap items-center justify-center gap-3">
+                        <Button
+                          className="h-[48px] w-full max-w-[264px] rounded-[10px] px-5 shadow-sm"
+                          onClick={handleConvert}
+                          disabled={converting || !rasterDataUrl}
+                        >
+                          <span className="flex w-full items-center justify-center gap-2 text-[14px] font-semibold">
+                            {t("convertButton")}
+                            <Image src={IMAGES.exportIcon} alt="" width={18} height={18} className="brightness-0 invert" />
+                          </span>
+                        </Button>
+                        <button type="button" onClick={handleResetSettings} disabled={converting} className="h-[48px] w-full max-w-[234px] rounded-[10px] border border-[#F2B39A] bg-white px-5 font-body text-[14px] font-semibold text-[#374151] transition-colors hover:bg-[#FFF7F3] disabled:opacity-50">{t("resetSettings")}</button>
+                      </div>
                     )}
 
                   </div>
                 )}
-              </div>
-            </div>
           </div>
         </div>
       </section>
