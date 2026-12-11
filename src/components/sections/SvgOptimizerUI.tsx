@@ -6,14 +6,12 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/Button";
 import { optimizeSvg, type SvgOptimizerOptions, type SvgOptimizerResult } from "@/lib/svg/svg-optimizer";
 import { isValidSvgContent, svgToDataUrl } from "@/lib/client/converter";
-import { parseSvgDimensions } from "@/lib/svg/svg-dims";
 import { showToast } from "@/lib/client/toast-bridge";
 import { trackConversion } from "@/lib/client/analytics";
 import { IMAGES } from "@/lib/shared/images";
 import { useAuth } from "@/lib/client/auth-context";
 import { getUsage, trackConversionUsage } from "@/lib/client/sessions";
 import { hasQuotaLimitReached } from "@/lib/client/quota";
-import { resolveQuotaDisplay } from "@/lib/client/quota";
 import type { UsageInfo } from "@/lib/shared/shared-types";
 import { SVG_EDITOR_PLACEHOLDER } from "@/lib/svg/editor-placeholder";
 
@@ -26,7 +24,6 @@ function formatBytes(bytes: number): string {
 
 export function SvgOptimizerUI() {
   const t = useTranslations("svg_optimizer_ui");
-  const tUpload = useTranslations("upload_interface");
   const tA11y = useTranslations("accessibility");
   const tUsage = useTranslations("usage");
   const { status } = useAuth();
@@ -49,23 +46,21 @@ export function SvgOptimizerUI() {
     };
   }, [status]);
 
-  const quotaDisplay = resolveQuotaDisplay(usage);
-
-
   const [svgCode, setSvgCode] = useState("");
   const [precision, setPrecision] = useState<number>(2);
   const [stripComments, setStripComments] = useState(true);
   const [stripMetadata, setStripMetadata] = useState(true);
   const [removeEmptyContainers, setRemoveEmptyContainers] = useState(true);
   const [minifyColors, setMinifyColors] = useState(true);
+  const [optimizationPreset, setOptimizationPreset] = useState("recommended");
   const [dragOver, setDragOver] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [fileName, setFileName] = useState<string>("optimized.svg");
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const lineNumberRef = useRef<HTMLDivElement>(null);
+  const editorLineCount = (svgCode || SVG_EDITOR_PLACEHOLDER).split(/\r?\n/).length;
 
-  const dims = useMemo(() => parseSvgDimensions(svgCode), [svgCode]);
-  const aspectLabel = dims.width && dims.height ? ` (aspect ratio ${(dims.width / dims.height).toFixed(3)})` : "";
 
   const options: SvgOptimizerOptions = useMemo(
     () => ({
@@ -191,80 +186,60 @@ export function SvgOptimizerUI() {
     setStripMetadata(true);
     setRemoveEmptyContainers(true);
     setMinifyColors(true);
+    setOptimizationPreset("recommended");
   }
 
   return (
     <section
       id="converter"
-      className="w-full min-w-0 max-w-full md:max-w-[720px] lg:max-w-[1280px] mx-auto mt-[24px] md:mt-[48px] mb-[60px] md:mb-[100px] scroll-mt-[70px] md:scroll-mt-[96px]"
+      className="w-full min-w-0 max-w-full md:max-w-[720px] lg:max-w-[1286px] mx-auto mt-[24px] md:mt-[48px] mb-[60px] md:mb-[100px] scroll-mt-[70px] md:scroll-mt-[96px]"
     >
       {/* Outer Dashed Border Box */}
-      <div className="w-full min-w-0 max-w-full h-auto border-none md:border md:border-dashed md:border-[#8F8F8F] rounded-none md:rounded-[32px] p-0 md:p-[12px] transition-all duration-300 lg:min-h-[500px]">
+      <div className="w-full min-w-0 max-w-full h-auto border-none md:border md:border-dashed md:border-[#D5D8DC] rounded-none md:rounded-[32px] p-0 md:px-[12px] md:py-[18px] transition-all duration-300">
         {/* Inner Dashed Border Box */}
-        <div className="w-full min-w-0 max-w-full h-auto bg-transparent md:bg-[#FFFFFF] border-none md:border md:border-dashed md:border-[#8F8F8F] rounded-none md:rounded-[24px] flex flex-col justify-center px-0 md:px-[40px] py-[20px] transition-all duration-300 lg:min-h-[476px]">
+        <div className="w-full min-w-0 max-w-full h-auto bg-transparent md:bg-white border-none md:border md:border-dashed md:border-[#D5D8DC] rounded-none md:rounded-[24px] flex flex-col justify-center px-0 md:px-[71px] py-[20px] md:py-[56px] transition-all duration-300">
           {/* Top row with columns */}
-          <div className="flex min-w-0 flex-col lg:flex-row lg:items-start justify-center w-full gap-[24px] md:gap-[30px]">
+          <div className="flex min-w-0 flex-col xl:flex-row xl:items-start justify-center w-full gap-[24px] xl:gap-[24px]">
             {/* Left Column (SVG Code & Drag Drop) */}
-            <div className="w-full min-w-0 lg:w-[537px] flex flex-col">
+            <div className="w-full min-w-0 xl:flex-1 xl:max-w-[546px] flex flex-col">
               <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-[10px] gap-y-[4px] mb-[12px] min-h-[36px]">
-                <h2 className="font-heading font-semibold text-[16px] text-[#475569]">{tUpload("svgCodeTab")}</h2>
-                <div className="flex items-center gap-[10px]">
-                  <span suppressHydrationWarning className="font-body font-normal text-[12px] md:text-[14px] text-[#475569]">
-                    {status === "loading"
-                      ? " "
-                      : quotaDisplay.kind === "unlimited"
-                      ? tUsage("unlimitedConversions")
-                      : quotaDisplay.kind === "counted"
-                      ? tUsage("conversionsUsed", { used: quotaDisplay.used, total: quotaDisplay.total })
-                      : " "}
-                  </span>
-                  {svgCode && svgCode.trim().length > 0 && (
-                  <button
-                    type="button"
-                    onClick={handleClear}
-                    aria-label="Clear SVG editor"
-                    className="group relative rounded-[6px] px-[12px] py-[4px] font-body font-medium text-[12px] overflow-hidden transition-opacity duration-300 opacity-100 cursor-pointer"
-                  >
-                    <div
-                      className="absolute inset-0 z-0 pointer-events-none"
-                      style={{
-                        border: "1px solid transparent",
-                        background:
-                          "linear-gradient(#FFFFFF, #FFFFFF) padding-box, linear-gradient(to right, #D94A1E, #FF9A3D) border-box",
-                        borderRadius: "inherit",
-                      }}
-                    />
-                    <div className="absolute inset-0 z-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 ease-in-out pointer-events-none bg-gradient-to-r from-[#D94A1E] to-[#FF9A3D]" />
-                    <span className="relative z-10 text-[#D94A1E] group-hover:text-white transition-colors duration-300 ease-in-out">
-                      {tUpload("clear")}
-                    </span>
-                  </button>
-                  )}
-                  <span className="font-mono text-[12px] text-[#64748B] bg-[#F1F5F9] px-2 py-0.5 rounded">
-                    {formatBytes(optimization.originalBytes)}
-                  </span>
-                </div>
+                <h2 className="font-heading font-semibold text-[16px] text-[#475569]">{t("sourceTitle")}</h2>
               </div>
 
-              {/* SVG Code Box */}
-              <div className={`relative w-full min-w-0 h-[200px] md:h-[302px] rounded-[16px] border ${!isValid && svgCode ? "border-amber-500 focus-within:border-amber-500" : "border-[#8F8F8F] focus-within:border-brand-primary"} bg-[#FFFFFF] overflow-hidden transition-colors`}>
-                <textarea
-                  id="optimizer-svg-textarea"
-                  value={svgCode}
-                  onChange={(e) => setSvgCode(e.target.value)}
-                  placeholder={SVG_EDITOR_PLACEHOLDER}
-                  spellCheck={false}
-                  aria-label="SVG input code"
-                  className="w-full min-w-0 h-full p-3 md:p-4 resize-none outline-none border-none bg-transparent font-mono text-[13px] leading-[1.6] text-black placeholder:text-[#94A3B8] whitespace-pre-wrap break-all overflow-auto brand-scrollbar"
-                />
-                <div className="absolute bottom-0 left-0 right-[16px] h-[13px] md:h-[21px] bg-[#FFFFFF] pointer-events-none rounded-bl-[16px]" />
+              {/* SVG Code Editor */}
+              <div className={`relative w-full min-w-0 h-[260px] md:h-[364px] rounded-[12px] border ${!isValid && svgCode ? "border-amber-500 focus-within:border-amber-500" : "border-[#D5D8DC] focus-within:border-brand-primary"} bg-white overflow-hidden transition-colors`}>
+                <div className="flex h-[50px] items-center justify-between border-b border-[#E8E9EB] px-[16px] text-[13px] font-medium text-[#64748B]">
+                  <span>{t("pasteSvgCode")}</span>
+                  <span className="font-mono text-[12px] font-semibold text-brand-primary">.svg</span>
+                </div>
+                <div className="flex h-[calc(100%-50px)] min-h-0 bg-[#FAFBFC]">
+                  <div
+                    ref={lineNumberRef}
+                    aria-hidden="true"
+                    className="w-[44px] shrink-0 overflow-hidden border-r border-[#E8E9EB] px-[12px] py-[16px] font-mono text-[13px] leading-[1.6] text-[#A0A9B4] select-none"
+                  >
+                    {Array.from({ length: editorLineCount }, (_, index) => <div key={index}>{index + 1}</div>)}
+                  </div>
+                  <textarea
+                    id="optimizer-svg-textarea"
+                    value={svgCode}
+                    onChange={(e) => setSvgCode(e.target.value)}
+                    onScroll={(e) => {
+                      if (lineNumberRef.current) lineNumberRef.current.scrollTop = e.currentTarget.scrollTop;
+                    }}
+                    placeholder={SVG_EDITOR_PLACEHOLDER}
+                    spellCheck={false}
+                    aria-label="SVG input code"
+                    className="block h-full min-w-0 flex-1 resize-none border-none bg-transparent px-[14px] py-[16px] font-mono text-[13px] leading-[1.6] text-[#475569] outline-none placeholder:text-[#94A3B8] whitespace-pre-wrap break-all overflow-auto brand-scrollbar"
+                  />
+                </div>
                 <button
                   type="button"
                   onClick={handleCopyCode}
                   disabled={!isValid || !svgCode}
                   aria-label={copiedCode ? t("copied") : t("copyCode")}
                   title={copiedCode ? t("copied") : t("copyCode")}
-                  className="absolute top-2 right-2 md:top-3 md:right-3 bg-white border border-[#E2E8F0] hover:border-brand-primary text-[#475569] hover:text-brand-primary rounded-[6px] p-1 md:p-1.5 flex items-center justify-center z-30 disabled:opacity-50 disabled:cursor-not-allowed shadow-xs cursor-pointer transition-colors"
+                  className="absolute right-[52px] top-[9px] z-30 flex items-center justify-center rounded-[6px] border border-[#E2E8F0] bg-white p-1.5 text-[#475569] shadow-xs transition-colors hover:border-brand-primary hover:text-brand-primary disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
@@ -299,45 +274,32 @@ export function SvgOptimizerUI() {
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") fileInputRef.current?.click();
                 }}
-                className={`w-full min-w-0 max-w-full h-[150px] md:h-[167px] rounded-[16px] border ${
+                className={`w-full min-w-0 max-w-full h-[64px] rounded-[10px] border ${
                   dragOver
                     ? "border-solid border-brand-primary bg-gray-50"
-                    : "border-dashed md:border-solid border-[#8F8F8F] bg-transparent"
-                } mt-[16px] flex flex-col items-center justify-center gap-[8px] md:gap-[10px] p-[16px] md:p-[40px] cursor-pointer hover:bg-gray-50 focus-visible:border-brand-primary focus-visible:border-solid focus:outline-none active:border-brand-primary active:border-solid transition-colors`}
+                    : "border-[#E2E8F0] bg-white"
+                } mt-[16px] flex flex-row items-center justify-start gap-[14px] px-[16px] cursor-pointer hover:bg-gray-50 focus-visible:border-brand-primary focus-visible:border-solid focus:outline-none active:border-brand-primary active:border-solid transition-colors`}
               >
                 <Image
                   src={IMAGES.drag}
                   alt="Drag Cloud"
-                  width={64}
-                  height={64}
-                  className="object-contain w-[56px] h-[56px] md:w-[64px] md:h-[64px] transition-transform duration-300 group-hover:scale-105"
+                  width={44}
+                  height={44}
+                  className="object-contain w-[40px] h-[40px] shrink-0 transition-transform duration-300 group-hover:scale-105"
                   style={{ width: "auto", height: "auto" }}
                 />
-                <div className="font-body text-[14px] md:text-[16px] leading-[18.67px] text-text-dark">
-                  <span className="font-normal">{tUpload("dragOrSelectSvg")}</span>
-                  <span className="font-medium text-brand-primary">{tUpload("selectSvg")}</span>
+                <div className="font-body text-[14px] leading-[18px] font-medium text-brand-primary">
+                  {t("uploadFileHint")}
                 </div>
               </div>
 
-              {/* Bottom Source Text & Privacy */}
-              <p className="font-body font-normal text-[12px] md:text-[14px] text-[#475569] mt-[12px] md:mt-[10px]">
-                {dims.width && dims.height
-                  ? tUpload("sourceSize", { width: dims.width, height: dims.height, aspect: aspectLabel })
-                  : tUpload("sourceSizeUnknown")}
-              </p>
 
-              <div className="mt-[16px] lg:mt-auto flex flex-col w-full">
-                <p className="font-body text-[12px] md:text-[14px] text-[#475569] flex min-w-0 items-center justify-start gap-[6px]">
-                  <Image src={IMAGES.lock} alt="Lock" width={12} height={12} className="shrink-0 w-[12px] h-[12px]" style={{ width: "auto", height: "auto" }} />
-                  <span className="min-w-0 break-words">{tUpload("privateNotice")}</span>
-                </p>
-              </div>
             </div>
 
-            {/* Right Column (Live Preview & Optimization Controls) */}
-            <div className="w-full min-w-0 lg:w-[537px] flex flex-col">
+            {/* Right Column (Live Preview) */}
+            <div className="w-full min-w-0 xl:flex-1 xl:max-w-[546px] flex flex-col">
               <div className="flex min-w-0 flex-wrap items-center justify-between gap-[8px] mb-[12px] min-h-[36px]">
-                <h2 className="font-heading font-semibold text-[16px] text-[#475569]">{t("previewTitle")}</h2>
+                <h2 className="font-heading font-semibold text-[16px] text-[#475569]">{t("livePreview")}</h2>
                 {isValid && optimization.bytesSaved > 0 ? (
                   <span className="font-body text-[11px] md:text-[12px] font-medium text-emerald-600 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
                     {t("savingsBadge", { percent: optimization.percentSaved })}
@@ -357,13 +319,7 @@ export function SvgOptimizerUI() {
 
               {/* Live Preview Box */}
               <div
-                className="w-full min-w-0 h-[200px] md:h-[302px] rounded-[16px] border border-[#8F8F8F] flex items-center justify-center relative overflow-hidden bg-transparent md:bg-gray-50/30 p-[24px] md:p-[40px]"
-                style={{
-                  backgroundImage:
-                    "linear-gradient(45deg, #eee 25%, transparent 25%), linear-gradient(-45deg, #eee 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #eee 75%), linear-gradient(-45deg, transparent 75%, #eee 75%)",
-                  backgroundSize: "16px 16px",
-                  backgroundPosition: "0 0, 0 8px, 8px -8px, -8px 0px",
-                }}
+                className="w-full min-w-0 h-[260px] md:h-[364px] rounded-[12px] border border-[#D5D8DC] flex items-center justify-center relative overflow-hidden bg-white p-[24px] md:p-[40px]"
               >
                 {previewUrl ? (
                   <img
@@ -372,138 +328,93 @@ export function SvgOptimizerUI() {
                     className="max-w-full max-h-full w-auto h-auto object-contain drop-shadow-sm z-10"
                   />
                 ) : (
-                  <div className="text-text-muted text-[14px] text-center">{t("invalidSvgNotice")}</div>
+                  <div className="flex flex-col items-center justify-center gap-[14px] text-center">
+                    <Image src={IMAGES.uploadImage} alt="" width={84} height={84} className="h-[72px] w-[72px] object-contain" />
+                    <p className="font-body text-[14px] text-[#64748B]">{t("emptyPreview")}</p>
+                  </div>
                 )}
               </div>
 
-              {/* Settings & Controls */}
-              <div className="w-full min-w-0 mt-[16px] md:mt-[20px] grow flex flex-col justify-between">
-                <div className="w-full min-w-0 max-w-full p-[14px] md:p-[16px] bg-white rounded-[14px] border border-[#8F8F8F] flex flex-col gap-[10px]">
-                  <h3 className="font-heading font-semibold text-[14px] text-text-dark">{t("optionsTitle")}</h3>
-                  <div className="grid min-w-0 grid-cols-2 gap-[8px] text-[12px] md:text-[13px] font-body text-[#475569]">
-                    <label className="flex min-w-0 items-center gap-[8px] cursor-pointer select-none">
-                      <input
-                        type="checkbox"
-                        checked={stripMetadata}
-                        onChange={(e) => setStripMetadata(e.target.checked)}
-                        className="accent-brand-primary w-4 h-4 rounded cursor-pointer"
-                      />
-                      <span className="truncate">{t("stripMetadata")}</span>
-                    </label>
-                    <label className="flex min-w-0 items-center gap-[8px] cursor-pointer select-none">
-                      <input
-                        type="checkbox"
-                        checked={stripComments}
-                        onChange={(e) => setStripComments(e.target.checked)}
-                        className="accent-brand-primary w-4 h-4 rounded cursor-pointer"
-                      />
-                      <span className="truncate">{t("stripComments")}</span>
-                    </label>
-                    <label className="flex min-w-0 items-center gap-[8px] cursor-pointer select-none">
-                      <input
-                        type="checkbox"
-                        checked={removeEmptyContainers}
-                        onChange={(e) => setRemoveEmptyContainers(e.target.checked)}
-                        className="accent-brand-primary w-4 h-4 rounded cursor-pointer"
-                      />
-                      <span className="truncate">{t("cleanEmptyTags")}</span>
-                    </label>
-                    <label className="flex min-w-0 items-center gap-[8px] cursor-pointer select-none">
-                      <input
-                        type="checkbox"
-                        checked={minifyColors}
-                        onChange={(e) => setMinifyColors(e.target.checked)}
-                        className="accent-brand-primary w-4 h-4 rounded cursor-pointer"
-                      />
-                      <span className="truncate">{t("minifyColors")}</span>
-                    </label>
-                  </div>
 
-                  <div className="flex items-center justify-between pt-[8px] border-t border-[#E8DED7] text-[12px] md:text-[13px]">
-                    <span className="font-medium text-text-dark">{t("precisionLabel")}</span>
-                    <div className="flex gap-[6px]">
-                      {[1, 2, 3, -1].map((p) => (
-                        <button
-                          key={p}
-                          type="button"
-                          onClick={() => setPrecision(p)}
-                          className={`px-[8px] py-[3px] rounded-[6px] font-mono text-[11px] md:text-[12px] font-medium transition-colors cursor-pointer ${
-                            precision === p
-                              ? "bg-brand-primary text-white"
-                              : "bg-[#FAF6F3] border border-[#CBD5E1] text-[#475569] hover:bg-gray-100"
-                          }`}
-                        >
-                          {p === -1 ? t("precisionExact") : `${p} dec`}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Stats Row */}
-                <div className="grid min-w-0 grid-cols-3 gap-[8px] md:gap-[12px] mt-[12px]">
-                  <div className="flex flex-col p-[8px] md:p-[10px] bg-white rounded-[10px] border border-[#8F8F8F] text-center">
-                    <span className="text-[10px] md:text-[11px] uppercase tracking-wider text-text-muted font-heading font-semibold">
-                      {t("statOriginal")}
-                    </span>
-                    <span className="font-mono text-[13px] md:text-[15px] font-bold text-text-dark mt-[2px]">
-                      {isValid ? formatBytes(optimization.originalBytes) : "—"}
-                    </span>
-                  </div>
-                  <div className="flex flex-col p-[8px] md:p-[10px] bg-white rounded-[10px] border border-[#8F8F8F] text-center">
-                    <span className="text-[10px] md:text-[11px] uppercase tracking-wider text-text-muted font-heading font-semibold">
-                      {t("statOptimized")}
-                    </span>
-                    <span className="font-mono text-[13px] md:text-[15px] font-bold text-brand-primary mt-[2px]">
-                      {isValid && optimization.optimizedSvg ? formatBytes(optimization.optimizedBytes) : "—"}
-                    </span>
-                  </div>
-                  <div
-                    className={`flex flex-col p-[8px] md:p-[10px] rounded-[10px] border text-center ${
-                      isValid && optimization.bytesSaved > 0
-                        ? "bg-emerald-50 border-emerald-200"
-                        : "bg-[#F8FAFC] border-[#E2E8F0]"
-                    }`}
-                  >
-                    <span
-                      className={`text-[10px] md:text-[11px] uppercase tracking-wider font-heading font-semibold ${
-                        isValid && optimization.bytesSaved > 0 ? "text-emerald-700" : "text-[#64748B]"
-                      }`}
-                    >
-                      {t("statSavings")}
-                    </span>
-                    <span
-                      className={`font-mono text-[13px] md:text-[15px] font-bold mt-[2px] ${
-                        isValid && optimization.bytesSaved > 0 ? "text-emerald-700" : "text-[#64748B]"
-                      }`}
-                    >
-                      {isValid && optimization.bytesSaved > 0 ? `-${optimization.percentSaved}%` : "—"}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Action Buttons Row */}
-                <div className="flex flex-col items-center justify-center gap-[12px] md:gap-[16px] mt-[12px] md:mt-[16px] relative">
-                  <Button
-                    className="w-full max-w-[300px] h-[44px] md:h-[48px] px-[12px] md:px-[32px] rounded-[12px] gap-[8px] shadow-sm"
-                    onClick={handleDownload}
-                    disabled={!optimization.optimizedSvg || !isValid}
-                  >
-                    <span className="flex items-center justify-center gap-[6px] md:gap-[8px] text-[14px] md:text-[16px] w-full font-semibold">
-                      {optimization.bytesSaved > 0 ? t("downloadMinifiedSvg") : "Download Optimized SVG"}
-                      <Image
-                        src={IMAGES.exportIcon}
-                        alt=""
-                        width={16}
-                        height={16}
-                        className="brightness-0 invert"
-                      />
-                    </span>
-                  </Button>
-
+            </div>
+          </div>
+          {/* Full-width optimization settings */}
+          <div className="mt-[18px] w-full min-w-0 rounded-[14px] border border-[#F2B39A] bg-white p-[16px] md:p-[24px]">
+            <h3 className="mb-[16px] font-heading text-[18px] font-semibold text-[#353A3E]">{t("optionsTitle")}</h3>
+            <div className="grid min-w-0 grid-cols-1 gap-[12px] md:grid-cols-3 md:gap-[16px]">
+              <label className="flex min-w-0 flex-col gap-[7px] text-[13px] font-medium text-[#64748B]">
+                <span>{t("precisionLabel")}</span>
+                <select value={precision} onChange={(event) => setPrecision(Number(event.target.value))} className="h-[48px] w-full min-w-0 rounded-[9px] border border-[#D5D8DC] bg-white px-[14px] text-[14px] font-medium text-[#353A3E] outline-none transition-colors focus:border-brand-primary">
+                  <option value={1}>{t("precisionOne")}</option>
+                  <option value={2}>{t("precisionTwo")}</option>
+                  <option value={3}>{t("precisionThree")}</option>
+                  <option value={-1}>{t("precisionExact")}</option>
+                </select>
+              </label>
+              <div className="flex min-w-0 flex-col gap-[7px] text-[13px] font-medium text-[#64748B]">
+                <span>{t("outputLabel")}</span>
+                <div className="flex h-[48px] w-full min-w-0 items-center justify-between rounded-[9px] border border-[#D5D8DC] bg-white px-[14px] text-[14px] font-medium text-[#353A3E]">
+                  <span>{t("outputSvg")}</span><span className="font-mono text-[12px] text-[#D94A1E]">.svg</span>
                 </div>
               </div>
+              <label className="flex min-w-0 flex-col gap-[7px] text-[13px] font-medium text-[#64748B]">
+                <span>{t("optimizationLabel")}</span>
+                <select value={optimizationPreset} onChange={(event) => {
+                  const preset = event.target.value;
+                  setOptimizationPreset(preset);
+                  if (preset === "recommended") {
+                    setStripMetadata(true);
+                    setStripComments(true);
+                    setRemoveEmptyContainers(true);
+                    setMinifyColors(true);
+                  }
+                }} className="h-[48px] w-full min-w-0 rounded-[9px] border border-[#D5D8DC] bg-white px-[14px] text-[14px] font-medium text-[#353A3E] outline-none transition-colors focus:border-brand-primary">
+                  <option value="recommended">{t("recommended")}</option>
+                  <option value="custom">{t("custom")}</option>
+                </select>
+              </label>
             </div>
+
+            <div className="mt-[16px] grid min-w-0 grid-cols-1 gap-[10px] border-t border-[#F1E7E2] pt-[14px] sm:grid-cols-2 xl:grid-cols-4">
+              {[
+                ["stripMetadata", stripMetadata, setStripMetadata],
+                ["stripComments", stripComments, setStripComments],
+                ["cleanEmptyTags", removeEmptyContainers, setRemoveEmptyContainers],
+                ["minifyColors", minifyColors, setMinifyColors],
+              ].map(([key, checked, setChecked]) => (
+                <label key={String(key)} className="flex min-w-0 cursor-pointer items-center justify-between gap-[10px] text-[13px] font-medium text-[#475569]">
+                  <span className="min-w-0">{t(String(key))}</span>
+                  <span className={`relative inline-flex h-[20px] w-[36px] shrink-0 items-center rounded-full transition-colors ${checked ? "bg-[#D94A1E]" : "bg-[#CBD5E1]"}`}>
+                    <input type="checkbox" checked={Boolean(checked)} onChange={(event) => {
+                      (setChecked as (value: boolean) => void)(event.target.checked);
+                      setOptimizationPreset("custom");
+                    }} className="peer sr-only" />
+                    <span className="pointer-events-none absolute left-[3px] h-[14px] w-[14px] rounded-full bg-white shadow-sm transition-transform peer-checked:translate-x-[16px]" />
+                  </span>
+                </label>
+              ))}
+            </div>
+
+            {isValid && (
+              <div className="mt-[14px] flex flex-wrap items-center gap-x-[22px] gap-y-[6px] border-t border-[#F1E7E2] pt-[12px] text-[12px] text-[#64748B]">
+                <span>{t("statOriginal")}: <strong className="font-mono font-semibold text-[#353A3E]">{formatBytes(optimization.originalBytes)}</strong></span>
+                <span>{t("statOptimized")}: <strong className="font-mono font-semibold text-[#353A3E]">{formatBytes(optimization.optimizedBytes)}</strong></span>
+                <span>{t("statSavings")}: <strong className={optimization.bytesSaved > 0 ? "font-mono font-semibold text-emerald-700" : "font-mono font-semibold text-[#353A3E]"}>{optimization.bytesSaved > 0 ? `-${optimization.percentSaved}%` : "0%"}</strong></span>
+              </div>
+            )}
+          </div>
+
+          {/* Optimizer actions */}
+          <div className="mt-[46px] flex w-full flex-wrap items-center justify-center gap-[16px] md:gap-[20px]">
+            <Button className="h-[56px] w-full max-w-[264px] rounded-[12px] px-[24px] shadow-sm" onClick={handleDownload} disabled={!optimization.optimizedSvg || !isValid}>
+              <span className="flex w-full items-center justify-center gap-[8px] text-[14px] font-semibold">
+                {optimization.bytesSaved > 0 ? t("downloadMinifiedSvg") : t("downloadOptimizedSvg")}
+                <Image src={IMAGES.exportIcon} alt="" width={16} height={16} className="brightness-0 invert" />
+              </span>
+            </Button>
+            <button type="button" onClick={handleClear} disabled={!svgCode} className="h-[56px] w-full max-w-[234px] rounded-[12px] border border-[#F2B39A] bg-white px-[24px] font-body text-[14px] font-semibold text-[#353A3E] transition-colors hover:bg-[#FFF7F3] disabled:cursor-not-allowed disabled:opacity-50">
+              {t("clearSvg")}
+            </button>
           </div>
         </div>
       </div>
